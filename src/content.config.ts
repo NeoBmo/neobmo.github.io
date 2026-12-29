@@ -13,7 +13,7 @@ const projects = defineCollection({
   loader: glob({ pattern: "*.md", base: "./src/content/projects" }),
   schema: z.object({
     title: z.string(),
-    status: z.enum(["activo", "en desarrollo", "piloto", "próximamente"]),
+    status: z.enum(["activo", "publicado", "en desarrollo", "piloto", "próximamente"]),
     /** The strength this project proves. */
     strength: z.string(),
     summary: z.string(),

@@ -1,6 +1,6 @@
 ---
 title: One.Bemore
-status: en desarrollo
+status: publicado
 strength: Lo personal, escrito y compartido
 summary: Un cuaderno abierto con lo que aprendo y lo que no dejo de pensar, escrito con calma para leer sin prisa.
 stack: [Astro, TypeScript, Markdown, Supabase, Cloudflare]
@@ -22,10 +22,10 @@ Para compartir ideas, lo que aprendo y lo que me inquieta, con quien todavía qu
 
 **Un archivo por artículo.** Escribo en Markdown y el sitio se genera como páginas estáticas, así que leer no depende de ningún servidor. La fecha de edición sale sola del historial de git.
 
-**El fondo responde.** Es una hoja negra perforada sobre luces rosadas: el dedo o el ratón encienden los puntos que tocan y un clic abre una onda de luz. Al cambiar de página, la hoja viaja hacia adelante o hacia atrás con las transiciones nativas del navegador.
+**Un cuaderno de papel.** Los marcos, los iconos y los subrayados están dibujados a mano, con defectos a propósito, y los textos usan una sola letra. Las marcas de un artículo se trazan mientras lo lees, como a lápiz. El papel es claro u oscuro según el tema de tu sistema.
 
 **Comentarios sin cuentas.** Son anónimos, con ramas y con votos que ordenan pero nunca ocultan. Cada lector recibe un token firmado por el servidor y la base de datos solo guarda su huella. Lo sospechoso va a cuarentena y yo decido qué se publica.
 
 ## En qué va
 
-Nació en 2023 y estoy terminando su versión 2.0: rediseñada, mejor hecha y con comentarios. Lo siguiente es lo que nunca hice: subir todo lo que escribí.
+Nació en 2023 y la versión nueva está publicada desde diciembre de 2026: rediseñada, mejor hecha y con comentarios. Lo siguiente es lo que nunca hice: subir todo lo que escribí.
