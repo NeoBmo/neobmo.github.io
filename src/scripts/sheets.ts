@@ -42,6 +42,8 @@ export function mountSheets() {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       sheet.showModal();
+      // La página retira su texto y el lienzo se queda alrededor (`Sheet.astro`, `hero.ts`).
+      document.documentElement.dataset.reading = "";
       sheet.querySelector("[data-sheet-body]")?.scrollTo(0, 0);
       // Una entrada en el historial: el botón «atrás» cierra la ventana.
       history.pushState({ sheet: sheet.id }, "");
@@ -54,6 +56,7 @@ export function mountSheets() {
 
     // Cerrada con Esc o con el botón, su entrada del historial sobra.
     sheet.addEventListener("close", () => {
+      delete document.documentElement.dataset.reading;
       if (history.state?.sheet === sheet.id) history.back();
     });
   }

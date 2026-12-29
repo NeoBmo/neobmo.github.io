@@ -256,6 +256,8 @@ export class Convergence {
   // Lista de caracteres del fotograma: el dibujo la recibe entera, de una vez.
   private batch = new Float32Array(0);
   private opacity = 1;
+  // Cuánto se ha soltado la figura en el ruido (0–1), sin cambiar de escena.
+  private loose = 0;
 
   constructor({ canvas, fontFamily, seed = 1890, onRestore = () => {}, webgl }: ConvergenceOptions) {
     this.renderer = createGlyphRenderer(canvas, onRestore, webgl);
@@ -356,6 +358,14 @@ export class Convergence {
   }
 
   /**
+   * Suelta la figura de la escena (0–1): sus caracteres vuelven a vagar con el
+   * ruido, y al bajar a 0 se rearma donde estaba.
+   */
+  loosen(amount: number) {
+    this.loose = amount;
+  }
+
+  /**
    * Dibuja el viaje entre formaciones. `stage` 1.5 es la mitad del camino entre
    * la formación 1 y la 2, así que el scroll puede moverla en ambos sentidos.
    */
@@ -378,9 +388,10 @@ export class Convergence {
     this.emerging = from === 0 ? mix : -1;
     this.closing = from + 1 === formations.length - 1 ? mix : 0;
     this.nearBox = start.box;
-    this.nearWeight = 1 - mix;
+    // Una figura suelta tampoco aparta el ruido: su hueco se llena.
+    this.nearWeight = (1 - mix) * (1 - this.loose);
     this.farBox = end.box;
-    this.farWeight = mix;
+    this.farWeight = mix * (1 - this.loose);
 
     for (let j = 0; j < total; j++) {
       const n = order[j];
@@ -443,6 +454,20 @@ export class Convergence {
         glyph = end.glyph[j];
         scale = end.scale;
         alpha = this.glow(end, j);
+      }
+
+      if (this.loose > 0 && (inStart || inEnd)) {
+        const free = easeInOutCubic(clamp((this.loose - this.logoDelay[n]) / LOGO_TRAVEL));
+        if (j < this.alive) {
+          this.ambientAt(n, time);
+          x = lerp(x, this.atX, free);
+          y = lerp(y, this.atY, free);
+          scale = lerp(scale, lerp(DEPTH_SCALE[0], DEPTH_SCALE[1], this.near), free);
+          alpha = lerp(alpha, faint * this.depthAlpha() * this.clearAt(x, y) * this.seam, free);
+          if (free > 0.9) glyph = this.ambientGlyph(n, time);
+          else if (free > 0.1) glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
+        } else alpha *= 1 - free;
+        if (alpha < 0.01) continue;
       }
 
       if (stirred) {

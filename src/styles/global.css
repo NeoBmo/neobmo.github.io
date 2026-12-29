@@ -90,6 +90,14 @@ html[data-stage="arrival"] {
   scroll-snap-type: none;
 }
 
+/* Con una ventana de lectura abierta la página no se mueve: su texto no se ve, y al
+   cerrar se saldría en otra escena. Con el encaje activo, Chromium deja que las
+   teclas salten de parada aunque el scroll esté bloqueado. */
+html[data-reading] {
+  overflow: hidden;
+  scroll-snap-type: none;
+}
+
 /* Una escena ocupa la pantalla: da recorrido al lienzo y sitio a su símbolo. */
 .scene {
   display: flex;
