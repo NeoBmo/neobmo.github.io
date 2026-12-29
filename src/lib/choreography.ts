@@ -31,6 +31,8 @@ export const GALLERY_EXIT_SECONDS = 0.7;
 /** Parte de la pintura que debe verse para formarla, y con la que ya empieza a deshacerse. */
 export const GALLERY_ENTER = 0.5;
 export const GALLERY_EXIT = 0.85;
+/** Lo que hay que recorrer para que cuente como cambio de sentido y no como un rebote. */
+export const GALLERY_TURN = 0.05;
 /** Qué tan rápido el lienzo cambia de brillo y suelta una figura, por segundo. */
 export const STAGE_RESPONSE = 8;
 

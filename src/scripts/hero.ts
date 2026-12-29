@@ -15,6 +15,7 @@ import {
   GALLERY_EXIT,
   GALLERY_EXIT_SECONDS,
   GALLERY_SECONDS,
+  GALLERY_TURN,
   GREETING_DELAY,
   HORIZON_ALPHA,
   LEAN_RESPONSE,
@@ -132,6 +133,7 @@ export async function mountHero() {
   // deshace (`painted`) con su propio reloj, según hacia dónde va el visitante.
   let gallery = 0;
   let painted = false;
+  let farthest = 0;
   let shown = 0;
   let drawnShown = -1;
   let typed = false;
@@ -558,10 +560,15 @@ export async function mountHero() {
     following = 0;
     // La parada de la pintura cuenta desde que la vista llegó a «Sobre mí».
     const top = hero?.offsetHeight ?? 0;
-    const before = gallery;
     gallery = stage === "open" && top > 0 ? 1 - clamp(window.scrollY / top) : 0;
-    if (gallery === 0 || (gallery < before && gallery <= GALLERY_EXIT)) painted = false;
-    else if (gallery === 1 || (gallery > before && gallery >= GALLERY_ENTER)) painted = true;
+    // El punto más lejano en el sentido actual: solo alejarse de él es cambiar de sentido.
+    farthest = painted ? Math.max(farthest, gallery) : Math.min(farthest, gallery);
+    const turned = Math.abs(gallery - farthest) >= GALLERY_TURN;
+    const paint = painted
+      ? gallery > 0 && !(turned && gallery <= GALLERY_EXIT)
+      : gallery === 1 || (turned && gallery >= GALLERY_ENTER);
+    if (paint !== painted) farthest = gallery;
+    painted = paint;
     const screen = window.innerHeight;
     const entered = ending && screen > 0 ? 1 - ending.getBoundingClientRect().top / screen : 0;
     figure = entered >= 0.5 ? lastFigure : figureAt();

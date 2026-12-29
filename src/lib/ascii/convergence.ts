@@ -519,6 +519,8 @@ export class Convergence {
         alpha = drawn(end.turn[j], mix) < 0.5 ? 0 : this.glow(end, j);
       } else {
         // Era de una figura que ya no está en juego: se apaga donde se quedó.
+        // Ese sitio ya cuenta con el relevo: sumarlo otra vez lo sacaría de la pantalla.
+        this.carryX[n] = this.carryY[n] = 0;
         x = this.lastX[n];
         y = this.lastY[n];
         glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
