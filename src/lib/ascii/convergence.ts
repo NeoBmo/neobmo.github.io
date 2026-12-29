@@ -1,6 +1,7 @@
 import type { ImageField } from "./image-field";
 import { createGlyphAtlas, type GlyphAtlas } from "./glyph-atlas";
 import { GLYPH_STRIDE, createGlyphRenderer, type GlyphRenderer } from "./glyph-renderer";
+import { Magnetism } from "./magnetism";
 import { EMPTY, GLYPHS, LOGO_INDEX, NOISE_INDEX, glyphFor } from "./glyphs";
 import { clamp, createRandom, easeInOutCubic, easeOutCubic, lerp, smoothstep } from "./math";
 
@@ -82,18 +83,8 @@ const SYMBOL_MAX_GAP = 112;
  */
 const ATLAS_DETAIL = 2;
 
-/** Radio de la perturbación del puntero, en alturas de celda, y cuánto empuja. */
-const POINTER_RADIUS = 6;
-const POINTER_PUSH = 0.3;
-/** Desde esta intensidad el carácter empujado vuelve a ser ruido. */
-const POINTER_NOISE = 0.35;
 /** Celdas que arrastra el scroll a máxima velocidad. */
 const SWAY_CELLS = 1.6;
-/** Medio grosor del anillo de una onda y cuánto empuja, en alturas de celda. */
-const WAVE_WIDTH = 3;
-const WAVE_PUSH = 1.4;
-/** Valores por onda en la lista que recibe `disturb`: x, y, radio e intensidad. */
-export const WAVE_STRIDE = 4;
 
 /**
  * Ruido de fondo: caracteres sueltos que llenan el negro y de los que salen las
@@ -241,12 +232,10 @@ export class Convergence {
   private nearWeight = 0;
   private farBox: Formation["box"] = NO_BOX;
   private farWeight = 0;
-  private pointerX = 0;
-  private pointerY = 0;
-  private force = 0;
+  // Lo que hace el visitante: el imán guarda cuánto se ha apartado cada carácter.
+  private readonly magnet = new Magnetism();
+  private step = 0;
   private sway = 0;
-  private waves: Float32Array = new Float32Array(0);
-  private waveCount = 0;
   private pushX = 0;
   private pushY = 0;
   // Las posiciones se devuelven aquí y no en un array: un objeto por carácter y
@@ -306,6 +295,7 @@ export class Convergence {
     };
 
     this.populate(this.sampleCells());
+    this.magnet.reset(this.noise, cellHeight);
     this.buildFormations(logo, symbols, portrait, pixelRatio, textEdge);
     this.renderer.setup({
       width,
@@ -323,24 +313,24 @@ export class Convergence {
   }
 
   /**
-   * Fija cómo altera el visitante el próximo dibujo: `force` (0–1) aparta los
-   * caracteres del puntero, `sway` (-1 a 1) los arrastra con el scroll y cada
-   * onda de `waves` los empuja al pasar su anillo.
+   * Fija cómo altera el visitante el próximo dibujo, que llega `seconds` después del
+   * anterior: `force` (0–1) atrae los caracteres hacia el puntero y `sway` (-1 a 1)
+   * los arrastra con el scroll.
    */
-  disturb(
-    pointerX: number,
-    pointerY: number,
-    force: number,
-    sway: number,
-    waves: Float32Array,
-    waveCount: number,
-  ) {
-    this.pointerX = pointerX;
-    this.pointerY = pointerY;
-    this.force = force;
+  disturb(pointerX: number, pointerY: number, force: number, sway: number, seconds: number) {
+    this.magnet.aim(pointerX, pointerY, force);
     this.sway = sway;
-    this.waves = waves;
-    this.waveCount = waveCount;
+    this.step = seconds;
+  }
+
+  /** Expulsa a los caracteres que rodean a (x, y), como un imán al revés. */
+  repel(x: number, y: number) {
+    this.magnet.blast(x, y);
+  }
+
+  /** Queda desorden por reconstruir: hay que seguir dibujando a pleno ritmo. */
+  get restless() {
+    return this.magnet.restless;
   }
 
   /** Fija cuánto ha bajado el visitante, en píxeles: el ruido se desplaza con ello. */
@@ -379,7 +369,7 @@ export class Convergence {
 
     const flicker = Math.floor(time * 12);
     const total = Math.max(start.size, end.size, this.alive);
-    const stirred = this.force > 0 || this.sway !== 0 || this.waveCount > 0;
+    const stirred = this.stir();
     const faint = this.ambientAlpha();
     this.clock = time;
     // Lo que falta para el blanco pleno depende de cuánto esté atenuado el lienzo.
@@ -402,12 +392,15 @@ export class Convergence {
       let glyph: number;
       let scale: number;
       let alpha = 1;
+      // Cuánto tiene de ruido (0–1): lo que no es figura no se deja ver sobre el texto.
+      let wild = 0;
 
       if (j < this.alive && inStart !== inEnd) {
         // Entra en la figura desde el ruido, o vuelve a él al salir.
         const local = easeInOutCubic(clamp((mix - this.logoDelay[n]) / LOGO_TRAVEL));
         const formed = inStart ? 1 - local : local;
         const shape = inStart ? start : end;
+        wild = 1 - formed;
         this.ambientAt(n, time);
         x = lerp(this.atX, shape.x[j], formed);
         y = lerp(this.atY, shape.y[j], formed);
@@ -421,6 +414,7 @@ export class Convergence {
         } else if (formed < 0.1) glyph = this.ambientGlyph(n, time);
         else glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
       } else if (j < this.alive && !inStart) {
+        wild = 1;
         this.ambientAt(n, time);
         x = this.atX;
         y = this.atY;
@@ -459,6 +453,7 @@ export class Convergence {
       if (this.loose > 0 && (inStart || inEnd)) {
         const free = easeInOutCubic(clamp((this.loose - this.logoDelay[n]) / LOGO_TRAVEL));
         if (j < this.alive) {
+          wild = lerp(wild, 1, free);
           this.ambientAt(n, time);
           x = lerp(x, this.atX, free);
           y = lerp(y, this.atY, free);
@@ -472,10 +467,13 @@ export class Convergence {
 
       if (stirred) {
         // Las figuras no tienen pincelada: el scroll las arrastra en vertical.
-        const strength = this.pushAt(x, y, n, 0, -1);
+        this.pushAt(x, y, n, 0, -1);
         x += this.pushX;
         y += this.pushY;
-        if (strength > POINTER_NOISE) glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
+        if (this.magnet.scrambled) {
+          glyph = this.ambientGlyph(n, time);
+          if (wild > 0) alpha = Math.min(alpha, lerp(1, this.clearAt(x, y), wild));
+        }
       }
 
       batch[filled++] = x;
@@ -498,7 +496,7 @@ export class Convergence {
     const { batch } = this;
     const { cellWidth } = this.atlas;
     const flicker = Math.floor(time * 12);
-    const stirred = this.force > 0 || this.sway !== 0 || this.waveCount > 0;
+    const stirred = this.stir();
     const faint = this.ambientAlpha();
     // Sin figuras de por medio: el ruido solo respeta el texto de la página.
     this.emerging = -1;
@@ -538,10 +536,10 @@ export class Convergence {
       else glyph = NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
 
       if (stirred) {
-        const strength = this.pushAt(x, y, i, this.dirX[i], this.dirY[i]);
+        this.pushAt(x, y, i, this.dirX[i], this.dirY[i]);
         x += this.pushX;
         y += this.pushY;
-        if (strength > POINTER_NOISE) glyph = NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
+        if (this.magnet.scrambled) glyph = this.ambientGlyph(i, time);
       }
 
       if (glyph === EMPTY || alpha < 0.01) continue;
@@ -570,7 +568,7 @@ export class Convergence {
     let filled = 0;
 
     const flicker = Math.floor(time * 12);
-    const stirred = !still && (this.force > 0 || this.sway !== 0 || this.waveCount > 0);
+    const stirred = !still && this.stir();
 
     for (let i = 0; i < this.count; i++) {
       if (t < this.appear[i]) continue;
@@ -611,10 +609,10 @@ export class Convergence {
 
       if (stirred) {
         // La pintura se corre a lo largo de su pincelada, como si el scroll moviera el pincel.
-        const strength = this.pushAt(x, y, i, this.dirX[i], this.dirY[i]);
+        this.pushAt(x, y, i, this.dirX[i], this.dirY[i]);
         x += this.pushX;
         y += this.pushY;
-        if (strength > POINTER_NOISE) glyph = NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
+        if (this.magnet.scrambled) glyph = this.ambientGlyph(i, time);
       }
 
       if (glyph === EMPTY) continue;
@@ -628,47 +626,22 @@ export class Convergence {
     this.renderer.draw(batch, filled / GLYPH_STRIDE, color, this.opacity);
   }
 
+  /** Si el visitante altera este fotograma, lo abre en el imán. */
+  private stir() {
+    if (this.sway === 0 && !this.magnet.active) return false;
+    this.magnet.begin(this.step);
+    return true;
+  }
+
   /**
-   * Calcula en `pushX`/`pushY` cuánto se mueve el carácter `n`, que está en (x, y):
-   * el scroll lo arrastra sobre el eje dado, el puntero lo aparta y las ondas lo
-   * empujan. Devuelve la intensidad con la que lo tocan, de 0 a 1.
+   * Calcula en `pushX`/`pushY` cuánto se mueve el carácter `n`, cuyo sitio es (x, y):
+   * el scroll lo arrastra sobre el eje dado y el imán lo atrae o lo expulsa.
    */
   private pushAt(x: number, y: number, n: number, axisX: number, axisY: number) {
-    const { cellWidth, cellHeight } = this.atlas;
-    const drift = this.sway * (0.4 + this.noise[n]) * cellWidth * SWAY_CELLS;
-    this.pushX = axisX * drift;
-    this.pushY = axisY * drift;
-    let strength = 0;
-
-    const radius = cellHeight * POINTER_RADIUS;
-    const dx = x - this.pointerX;
-    const dy = y - this.pointerY;
-    const squared = dx * dx + dy * dy;
-    if (this.force > 0 && squared < radius * radius) {
-      const distance = Math.sqrt(squared);
-      strength = (1 - distance / radius) ** 2 * this.force;
-      const reach = (radius * POINTER_PUSH * strength) / Math.max(distance, 1);
-      this.pushX += dx * reach;
-      this.pushY += dy * reach;
-    }
-
-    // Cada onda es un anillo: solo empuja a quien está cerca de su borde.
-    const { waves } = this;
-    const band = cellHeight * WAVE_WIDTH;
-    for (let w = 0; w < this.waveCount * WAVE_STRIDE; w += WAVE_STRIDE) {
-      const fromX = x - waves[w];
-      const fromY = y - waves[w + 1];
-      const distance = Math.sqrt(fromX * fromX + fromY * fromY);
-      const offset = Math.abs(distance - waves[w + 2]);
-      if (offset >= band) continue;
-      const crest = (1 - offset / band) ** 2 * waves[w + 3];
-      const reach = (cellHeight * WAVE_PUSH * crest) / Math.max(distance, 1);
-      this.pushX += fromX * reach;
-      this.pushY += fromY * reach;
-      if (crest > strength) strength = crest;
-    }
-
-    return strength;
+    const drift = this.sway * (0.4 + this.noise[n]) * this.atlas.cellWidth * SWAY_CELLS;
+    this.magnet.move(n, x, y);
+    this.pushX = axisX * drift + this.magnet.x;
+    this.pushY = axisY * drift + this.magnet.y;
   }
 
   /** Fija la opacidad del próximo dibujo, para que el texto de encima se lea. */
