@@ -1,5 +1,5 @@
-import landscapeUrl from "../assets/starry-night.webp?url";
-import portraitUrl from "../assets/starry-night-portrait.webp?url";
+import wholeUrl from "../assets/starry-night.webp?url";
+import phoneUrl from "../assets/starry-night-portrait.webp?url";
 
 /**
  * Por debajo de esta proporción la composición vertical encaja mejor. La usan
@@ -9,12 +9,16 @@ import portraitUrl from "../assets/starry-night-portrait.webp?url";
 export const PORTRAIT_QUERY = "(max-aspect-ratio: 6/7)";
 
 /**
- * Lo contrario exacto de `PORTRAIT_QUERY`, para precargar sólo una de las dos
- * (con `min-aspect-ratio`, justo en 6/7 se cumplirían ambas).
+ * En un teléfono el cuadro entero quedaría diminuto: lleva una composición propia, que
+ * llena la pantalla. En el resto, tabletas verticales incluidas, se ve el cuadro entero.
  */
-export const LANDSCAPE_QUERY = `not all and ${PORTRAIT_QUERY}`;
+export const PHONE_QUERY = `${PORTRAIT_QUERY} and (max-width: 37.5rem)`;
 
+/** Lo contrario exacto de `PHONE_QUERY`, para precargar sólo una de las dos. */
+export const WHOLE_QUERY = `not all and ${PHONE_QUERY}`;
+
+/** `contain` la enseña entera, con negro alrededor; `cover` llena la pantalla. */
 export const PAINTINGS = {
-  landscape: { url: landscapeUrl, focus: { x: 0.4, y: 0.5 } },
-  portrait: { url: portraitUrl, focus: { x: 0.5, y: 0.5 } },
-};
+  whole: { url: wholeUrl, fit: "contain" },
+  phone: { url: phoneUrl, fit: "cover" },
+} as const;

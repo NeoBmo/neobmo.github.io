@@ -1,6 +1,6 @@
 import logoUrl from "../assets/logo.svg?url";
 import { loadImageField, type ImageField } from "../lib/ascii/image-field";
-import { PAINTINGS, PORTRAIT_QUERY } from "../lib/painting";
+import { PAINTINGS, PHONE_QUERY, PORTRAIT_QUERY } from "../lib/painting";
 import { CALM_STRIDE, Convergence, type Painting } from "../lib/ascii/convergence";
 import { clamp, easeInOutCubic, lerp, smoothstep } from "../lib/ascii/math";
 import {
@@ -67,15 +67,15 @@ const INTERACTIVE = "a, button, input, select, textarea, summary, label, dialog"
 const fields = new Map<string, Promise<ImageField>>();
 
 /** Each variant is fetched only when a screen of that shape needs it. */
-async function paintingFor(portrait: boolean): Promise<Painting> {
-  const { url, focus } = PAINTINGS[portrait ? "portrait" : "landscape"];
+async function paintingFor(phone: boolean): Promise<Painting> {
+  const { url, fit } = PAINTINGS[phone ? "phone" : "whole"];
   if (!fields.has(url)) {
     const field = loadImageField(url);
     // Una descarga fallida no se guarda: el siguiente intento vuelve a pedirla.
     field.catch(() => fields.delete(url));
     fields.set(url, field);
   }
-  return { field: await fields.get(url)!, focus };
+  return { field: await fields.get(url)!, fit };
 }
 
 export async function mountHero() {
@@ -89,6 +89,7 @@ export async function mountHero() {
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const portrait = window.matchMedia(PORTRAIT_QUERY);
+  const phone = window.matchMedia(PHONE_QUERY);
   const onRestore = () => {
     if (ready) draw();
   };
@@ -272,7 +273,7 @@ export async function mountHero() {
     const run = ++layoutRun;
     let painting: Painting;
     try {
-      painting = await paintingFor(isPortrait);
+      painting = await paintingFor(phone.matches);
     } catch {
       // Sin pintura queda el prompt de carga; el próximo cambio de tamaño reintenta.
       return;
