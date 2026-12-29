@@ -4,7 +4,7 @@
 // Uso: node scripts/prepare-share.mjs [salida]
 import sharp from "sharp";
 import { NOISE } from "../src/lib/ascii/glyphs.ts";
-import { createRandom, escapeXml, LOGO_BOX, logoStrokes, n } from "./logo-art.mjs";
+import { createRandom, drawLogo, escapeXml, n } from "./logo-art.mjs";
 
 const [output = "src/assets/share.png"] = process.argv.slice(2);
 
@@ -17,13 +17,14 @@ const NOISE_COUNT = 150;
 const QUIET = 50;
 
 const random = createRandom(7);
-const scale = LOGO_HEIGHT / LOGO_BOX.height;
-const width = LOGO_BOX.width * scale;
+const art = await drawLogo();
+const scale = LOGO_HEIGHT / art.height;
+const width = art.width * scale;
 const left = (SIZE.width - width) / 2;
 const top = (SIZE.height - LOGO_HEIGHT) / 2;
 
-const logo = logoStrokes().map(({ x, y, path }) => {
-  const at = `translate(${n(left + (x - LOGO_BOX.left) * scale)} ${n(top + (y - LOGO_BOX.top) * scale)}) scale(${scale.toFixed(3)})`;
+const logo = art.strokes.map(({ x, y, path }) => {
+  const at = `translate(${n(left + x * scale)} ${n(top + y * scale)}) scale(${scale.toFixed(3)})`;
   return `<path transform="${at}" d="${path}"/>`;
 });
 

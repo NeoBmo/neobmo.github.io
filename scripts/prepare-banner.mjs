@@ -4,7 +4,7 @@
 // Uso: node scripts/prepare-banner.mjs [salida]
 import { writeFileSync } from "node:fs";
 import { NOISE } from "../src/lib/ascii/glyphs.ts";
-import { createRandom, escapeXml, LOGO_BOX, logoStrokes, n } from "./logo-art.mjs";
+import { createRandom, drawLogo, escapeXml, n } from "./logo-art.mjs";
 
 const [output = "assets/banner.svg"] = process.argv.slice(2);
 
@@ -30,8 +30,10 @@ const WAVE_STEPS = 16;
 const random = createRandom(11);
 const pick = () => escapeXml(NOISE[Math.floor(random() * NOISE.length)]);
 
-const scale = LOGO_HEIGHT / LOGO_BOX.height;
-const left = (SIZE.width - LOGO_BOX.width * scale) / 2;
+const art = await drawLogo();
+const scale = LOGO_HEIGHT / art.height;
+const width = art.width * scale;
+const left = (SIZE.width - width) / 2;
 const top = (SIZE.height - LOGO_HEIGHT) / 2;
 
 const noise = LAYERS.map(({ count, alpha }, layer) => {
@@ -40,7 +42,7 @@ const noise = LAYERS.map(({ count, alpha }, layer) => {
     const x = random() * (SIZE.width + 80) - 40;
     const y = random() * (SIZE.height + 40) - 10;
     const near =
-      x > left - QUIET && x < left + LOGO_BOX.width * scale + QUIET && y > top - QUIET && y < top + LOGO_HEIGHT + QUIET;
+      x > left - QUIET && x < left + width + QUIET && y > top - QUIET && y < top + LOGO_HEIGHT + QUIET;
     if (near) continue;
     const opacity = n((alpha[0] + random() * (alpha[1] - alpha[0])) * 100) / 100;
     const turn = Math.floor(random() * TURNS);
@@ -52,13 +54,13 @@ const noise = LAYERS.map(({ count, alpha }, layer) => {
   return `<g class="l${layer}">${texts.join("")}</g>`;
 });
 
-const logo = logoStrokes().map(({ x, y, path }) => {
-  const px = left + (x - LOGO_BOX.left) * scale;
-  const py = top + (y - LOGO_BOX.top) * scale;
+const logo = art.strokes.map(({ x, y, path }) => {
+  const px = left + x * scale;
+  const py = top + y * scale;
   // La ola cruza en diagonal, con el borde algo roto.
-  const at = ((x - LOGO_BOX.left) / LOGO_BOX.width) * 0.8 + ((y - LOGO_BOX.top) / LOGO_BOX.height) * 0.15 + random() * 0.05;
+  const at = (x / art.width) * 0.8 + (y / art.height) * 0.15 + random() * 0.05;
   const step = Math.min(WAVE_STEPS - 1, Math.floor(at * WAVE_STEPS));
-  return `<g class="w${step}" transform="translate(${n(px)} ${n(py)})"><path class="s" d="${path}"/><text class="c" y="${n(FONT_SIZE * 0.32)}">${pick()}</text></g>`;
+  return `<g class="w${step}" transform="translate(${n(px)} ${n(py)})"><path class="s" transform="scale(${scale.toFixed(2)})" d="${path}"/><text class="c" y="${n(FONT_SIZE * 0.32)}">${pick()}</text></g>`;
 });
 
 const rules = [

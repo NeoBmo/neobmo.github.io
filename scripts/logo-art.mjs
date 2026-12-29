@@ -1,51 +1,53 @@
-// El logo «\|°» escrito con sus propios caracteres, para las imágenes del repositorio. Son
-// trazos y no letras: así se ve igual aunque quien lo mira no tenga la fuente.
+// El logo «\|°» escrito con sus propios caracteres, para las imágenes del repositorio: la
+// misma rejilla que en la página, con el anillo irregular que sale de ella. Son trazos y no
+// letras: así se ve igual aunque quien lo mira no tenga la fuente.
+import sharp from "sharp";
 
-/** Medidas de `src/assets/logo.svg`, en sus unidades. */
-const TOP = 121;
-const BOTTOM = 380;
-const SLASH = { left: 59, right: 156 };
-const BAR = 235;
-const RING = { x: 376.8, y: 185.8 };
-/** Dos vueltas de círculos, para que el anillo se lea como un anillo. */
-const RING_TURNS = [
-  { radius: 36.5, count: 20 },
-  { radius: 24.5, count: 13 },
-];
+/** Celda de un carácter, con las proporciones de la letra de la página. */
+const CELL = { width: 11, height: 22 };
+/** Lado del cuadro del logo, en las mismas unidades. */
+const BOX = 640;
+/** Dónde acaban la barra inclinada y la recta, como parte del ancho: igual que en la página. */
+const SLASH_END = 0.42;
+const BAR_END = 0.6;
 
-const ROWS = 13;
-const COLUMNS = 4;
-const GAP = 9.2;
+const SLASH = "M-4.4-9.6L4.4 9.6";
+const BAR = "M0-10V10";
+/** El «°» va arriba en su celda, como en la letra. */
+const RING = "M-3-5a3 3 0 1 0 6 0a3 3 0 1 0-6 0";
 
-/** Lo que ocupa el dibujo, en las mismas unidades. */
-export const LOGO_BOX = { left: SLASH.left, top: TOP, width: RING.x + 41 - SLASH.left, height: BOTTOM - TOP };
+/** Cada carácter, con su centro y su trazo alrededor de él, y lo que mide el conjunto. */
+export async function drawLogo() {
+  const cols = Math.round(BOX / CELL.width);
+  const rows = Math.round(BOX / CELL.height);
+  const mask = await sharp("src/assets/logo.svg", { density: 300 })
+    .resize(cols, rows, { fit: "fill" })
+    .ensureAlpha()
+    .extractChannel("alpha")
+    .raw()
+    .toBuffer();
 
-/** Cada carácter: su centro y su trazo, dibujado alrededor de ese centro. */
-export function logoStrokes() {
-  const strokes = [];
-  const height = (BOTTOM - TOP) / ROWS;
-  const half = height * 0.41;
-  const slope = (SLASH.right - SLASH.left) / (BOTTOM - TOP);
-  for (let row = 0; row < ROWS; row++) {
-    const y = TOP + (row + 0.5) * height;
-    for (let col = 0; col < COLUMNS; col++) {
-      const offset = (col + 0.5) * GAP - 2;
-      const lean = half * slope;
-      strokes.push({ x: SLASH.left + (y - TOP) * slope + offset, y, path: `M${n(-lean)} ${n(-half)}L${n(lean)} ${n(half)}` });
-      strokes.push({ x: BAR + offset - 1, y, path: `M0 ${n(-half)}V${n(half)}` });
+  const cells = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (mask[row * cols + col] < 128) continue;
+      const across = (col + 0.5) / cols;
+      cells.push({ col, row, path: across < SLASH_END ? SLASH : across < BAR_END ? BAR : RING });
     }
   }
-  for (const { radius, count } of RING_TURNS) {
-    for (let k = 0; k < count; k++) {
-      const angle = (k / count) * 2 * Math.PI - Math.PI / 2;
-      strokes.push({
-        x: RING.x + Math.cos(angle) * radius,
-        y: RING.y + Math.sin(angle) * radius,
-        path: "M-3.3 0a3.3 3.3 0 1 0 6.6 0a3.3 3.3 0 1 0-6.6 0",
-      });
-    }
-  }
-  return strokes;
+
+  // El dibujo no llena su cuadro: se mide lo que de verdad ocupa.
+  const left = Math.min(...cells.map(({ col }) => col));
+  const top = Math.min(...cells.map(({ row }) => row));
+  return {
+    width: (Math.max(...cells.map(({ col }) => col)) + 1 - left) * CELL.width,
+    height: (Math.max(...cells.map(({ row }) => row)) + 1 - top) * CELL.height,
+    strokes: cells.map(({ col, row, path }) => ({
+      x: (col - left + 0.5) * CELL.width,
+      y: (row - top + 0.5) * CELL.height,
+      path,
+    })),
+  };
 }
 
 /** Números cortos: el dibujo tiene cientos. */
