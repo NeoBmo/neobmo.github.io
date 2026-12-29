@@ -86,6 +86,8 @@ const HURRY_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
 /** Zonas de texto que el ruido de fondo respeta a la vez: las escenas en pantalla. */
 const MAX_CALM = 3;
+/** Con la ventana de lectura más ancha que esto, el lienzo apenas asoma y descansa. */
+const SHEET_FULL = 0.9;
 
 /** Un clic aquí ya tiene su propio efecto: no lanza onda. */
 const INTERACTIVE = "a, button, input, select, textarea, summary, label, dialog";
@@ -179,6 +181,10 @@ export async function mountHero() {
   // El ruido se mueve solo: se dibuja despacio y se duerme si nadie hace nada.
   let lastDraw = 0;
   let lastInput = performance.now();
+  // La ventana de lectura abierta, si la hay: el dibujo se suelta (0–1) a su alrededor.
+  let sheet: HTMLElement | null = null;
+  let loose = 0;
+  let drawnLoose = 0;
   // El final de la página: de 0 a 1 mientras entra, el lienzo arma el logo del cierre.
   const ending = document.querySelector<HTMLElement>("[data-finale]");
   const leaving = ending?.previousElementSibling;
@@ -223,11 +229,13 @@ export async function mountHero() {
     drawnPosition = position;
     drawnVeil = veil;
     drawnShown = shown;
+    drawnLoose = loose;
     drawnStirred = force > 0 || sway !== 0 || waveCount > 0;
     scene.dim(reducedMotion.matches ? 1 : lerp(1, HORIZON_ALPHA, veil));
     if (reducedMotion.matches) return scene.render(elapsed, true);
     scene.disturb(pointerX, pointerY, force, sway, waves, waveCount);
     scene.drift(window.scrollY);
+    scene.loosen(loose);
     // Desde el logo mandan las figuras, con el ruido de fondo alrededor.
     if (position >= 1 && shown > 0) scene.renderGallery(elapsed, shown);
     else if (position >= 1) scene.renderFormation(position - 1, elapsed);
@@ -337,6 +345,10 @@ export async function mountHero() {
     veil += (veilTarget - veil) * Math.min(delta * STAGE_RESPONSE, 1);
     if (Math.abs(veilTarget - veil) < 0.001) veil = veilTarget;
 
+    const looseTarget = sheet ? 1 : 0;
+    loose += (looseTarget - loose) * Math.min(delta * STAGE_RESPONSE, 1);
+    if (Math.abs(looseTarget - loose) < 0.001) loose = looseTarget;
+
     const stirring = now - lastPointer < POINTER_HOLD_MS;
     force += ((stirring ? 1 : 0) - force) * Math.min(delta * POINTER_RESPONSE, 1);
     if (!stirring && force < 0.001) force = 0;
@@ -368,7 +380,9 @@ export async function mountHero() {
 
     // Mientras el visitante lo altera, o justo después, hay que redibujar aunque
     // la figura no haya cambiado.
-    if (position === drawnPosition && veil === drawnVeil && shown === drawnShown && !stirred && !drawnStirred) {
+    const unchanged =
+      position === drawnPosition && veil === drawnVeil && shown === drawnShown && loose === drawnLoose;
+    if (unchanged && !stirred && !drawnStirred) {
       if (position >= 1) {
         // Figura quieta y en su destino: solo queda el ruido de fondo, que se dibuja
         // despacio. Tras un rato sin gestos, el bucle se detiene hasta el próximo.
@@ -379,9 +393,12 @@ export async function mountHero() {
           position === target &&
           veil === veilTarget &&
           shown === shownTarget &&
+          loose === looseTarget &&
           delta > 0 &&
           !stirring;
-        if (settled && now - lastInput > AMBIENT_REST_MS) return pause();
+        // Leyendo no se duerme: es lo que rodea a la ventana, aunque nadie mueva nada.
+        const watched = sheet !== null && sheet.offsetWidth < window.innerWidth * SHEET_FULL;
+        if (settled && !watched && now - lastInput > AMBIENT_REST_MS) return pause();
         // La pintura respira a pleno ritmo; el ruido solo, despacio.
         if (shown === 0 && now - lastDraw < AMBIENT_FRAME_MS) return;
       }
@@ -437,6 +454,13 @@ export async function mountHero() {
 
   /** Dónde está el texto de las escenas en pantalla, para que el ruido lo respete. */
   const calm = () => {
+    if (sheet) {
+      // El texto de detrás se ha retirado: solo cuenta la ventana. Su sitio final, y
+      // no el del momento, porque se abre con una transición.
+      const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = sheet;
+      zones.set([offsetLeft, offsetTop, offsetLeft + offsetWidth, offsetTop + offsetHeight]);
+      return scene.calm(zones, 1);
+    }
     let count = 0;
     for (const text of texts) {
       if (count === MAX_CALM) break;
@@ -444,6 +468,9 @@ export async function mountHero() {
       if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
       // El contenido y no la caja: una escena ocupa la pantalla, su texto no.
       range.selectNodeContents(text);
+      // Su ventana de lectura va al final y no cuenta: al cerrarse aún ocupa sitio.
+      const own = text.querySelector(":scope > dialog");
+      if (own) range.setEndBefore(own);
       const { left, top, right, bottom } = range.getBoundingClientRect();
       if (right <= left || bottom <= top) continue;
       zones[count * CALM_STRIDE] = left;
@@ -553,6 +580,13 @@ export async function mountHero() {
   addEventListener("scroll", onScroll, { passive: true });
   addEventListener("resize", onScroll);
   follow();
+
+  // `sheets.ts` anuncia en la página que hay una ventana de lectura abierta.
+  new MutationObserver(() => {
+    sheet = document.querySelector<HTMLElement>("dialog[open]");
+    calm();
+    wake();
+  }).observe(root, { attributeFilter: ["data-reading"] });
 
   for (const type of HURRY_EVENTS) {
     addEventListener(

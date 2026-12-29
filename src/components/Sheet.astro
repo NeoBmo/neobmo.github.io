@@ -51,9 +51,12 @@ const FILLED = "┃\n".repeat(200);
 
   /* Una ventana dentro de la página: leer más no saca al visitante del recorrido. */
   .sheet {
-    width: min(76ch, 100vw - 2 * var(--space-gutter));
+    --sheet-x: var(--space-gutter);
+    --sheet-y: var(--space-gutter);
+
+    width: min(76ch, 100vw - 2 * var(--sheet-x));
     max-width: none;
-    max-height: calc(100svh - 2 * var(--space-gutter));
+    max-height: calc(100svh - 2 * var(--sheet-y));
     padding: 0;
     overflow: hidden;
     color: var(--color-signal);
@@ -66,8 +69,21 @@ const FILLED = "┃\n".repeat(200);
     flex-direction: column;
   }
 
+  /* En un teléfono ocupa casi todo; donde hay sitio, deja ver los caracteres alrededor. */
+  @media (min-width: 40rem) and (min-height: 30rem) {
+    .sheet {
+      --sheet-x: 12vw;
+      --sheet-y: max(var(--space-gutter), 6svh);
+    }
+  }
+
+  /* Sin velo: detrás solo queda el lienzo, porque la página retira su texto. */
   .sheet::backdrop {
-    background: rgb(0 0 0 / 0.8);
+    background: none;
+  }
+
+  :global(html[data-reading] :is(main, .waypoints)) {
+    opacity: 0;
   }
 
   /* El texto se desplaza dentro; el marco se queda quieto. */
@@ -330,6 +346,10 @@ const FILLED = "┃\n".repeat(200);
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    :global(:is(main, .waypoints)) {
+      transition: opacity 0.3s var(--ease-out);
+    }
+
     /* Se enciende como la terminal: una línea que se abre. */
     .sheet {
       opacity: 0;
