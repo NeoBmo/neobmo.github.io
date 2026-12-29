@@ -11,11 +11,13 @@ import {
   FINALE_HOLD,
   GREETING_DELAY,
   HORIZON_ALPHA,
+  LEAN_RESPONSE,
   LOGO_AT,
   LOGO_HOLD,
   MAX_RATE,
   POINTER_HOLD_MS,
   POINTER_RESPONSE,
+  PORTRAIT_HORIZON_ALPHA,
   RATE_RESPONSE,
   RELEASE_DURATION,
   REPEL_HOLD_MS,
@@ -204,6 +206,13 @@ export async function mountHero() {
   let lastRepel = -Infinity;
   let force = 0;
   let sway = 0;
+  // El ratón inclina la escena: de -1 a 1 en cada eje, y vuelve a seguirlo con calma.
+  let leanX = 0;
+  let leanY = 0;
+  let leanTargetX = 0;
+  let leanTargetY = 0;
+  let drawnLeanX = 0;
+  let drawnLeanY = 0;
   let lastScrollY = 0;
   let drawnStirred = false;
   // Hasta que el lienzo tiene tamaño no hay nada que dibujar.
@@ -225,12 +234,15 @@ export async function mountHero() {
     drawnVeil = veil;
     drawnShown = shown;
     drawnLoose = loose;
+    drawnLeanX = leanX;
+    drawnLeanY = leanY;
     drawnStirred = force > 0 || sway !== 0 || scene.restless;
-    scene.dim(reducedMotion.matches ? 1 : lerp(1, HORIZON_ALPHA, veil));
+    scene.dim(reducedMotion.matches ? 1 : lerp(1, portrait.matches ? PORTRAIT_HORIZON_ALPHA : HORIZON_ALPHA, veil));
     if (reducedMotion.matches) return scene.render(elapsed, true);
     scene.disturb(pointerX, pointerY, force, sway, seconds);
     scene.drift(window.scrollY);
     scene.loosen(loose);
+    scene.lean(leanX, leanY);
     // Desde el logo mandan las figuras, con el ruido de fondo alrededor.
     if (position >= 1 && shown > 0) scene.renderGallery(elapsed, shown);
     else if (position >= 1) scene.renderFormation(position - 1, elapsed);
@@ -250,8 +262,10 @@ export async function mountHero() {
       isPortrait ? PORTRAIT_MAX_PIXEL_RATIO : MAX_PIXEL_RATIO,
       maxPixelRatio,
     );
+    // Los estilos del lienzo la dan en píxeles: es la altura con las barras a la vista.
+    const safeHeight = parseFloat(getComputedStyle(canvas).minHeight) || height;
     const textEdge = column?.getBoundingClientRect().right;
-    const key = `${width}x${height}@${pixelRatio}/${quality}`;
+    const key = `${width}x${height}/${safeHeight}@${pixelRatio}/${quality}`;
     if (key === laidOut) return;
 
     const run = ++layoutRun;
@@ -266,7 +280,7 @@ export async function mountHero() {
     if (run !== layoutRun) return;
     laidOut = key;
 
-    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, symbols, isPortrait, textEdge);
+    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, symbols, isPortrait, textEdge, safeHeight);
     // Con otro tamaño de pantalla el texto cambia de sitio: se vuelve a medir.
     place();
     calm();
@@ -344,6 +358,11 @@ export async function mountHero() {
     loose += (looseTarget - loose) * Math.min(delta * STAGE_RESPONSE, 1);
     if (Math.abs(looseTarget - loose) < 0.001) loose = looseTarget;
 
+    leanX += (leanTargetX - leanX) * Math.min(delta * LEAN_RESPONSE, 1);
+    leanY += (leanTargetY - leanY) * Math.min(delta * LEAN_RESPONSE, 1);
+    if (Math.abs(leanTargetX - leanX) < 0.002) leanX = leanTargetX;
+    if (Math.abs(leanTargetY - leanY) < 0.002) leanY = leanTargetY;
+
     const stirring = (touching || now - lastPointer < POINTER_HOLD_MS) && now - lastRepel > REPEL_HOLD_MS;
     force += ((stirring ? 1 : 0) - force) * Math.min(delta * POINTER_RESPONSE, 1);
     if (!stirring && force < 0.001) force = 0;
@@ -364,7 +383,12 @@ export async function mountHero() {
     // Mientras el visitante lo altera, o justo después, hay que redibujar aunque
     // la figura no haya cambiado.
     const unchanged =
-      position === drawnPosition && veil === drawnVeil && shown === drawnShown && loose === drawnLoose;
+      position === drawnPosition &&
+      veil === drawnVeil &&
+      shown === drawnShown &&
+      loose === drawnLoose &&
+      leanX === drawnLeanX &&
+      leanY === drawnLeanY;
     if (unchanged && !stirred && !drawnStirred) {
       if (position >= 1) {
         // Figura quieta y en su destino: solo quedan el ruido de fondo o la respiración
@@ -585,7 +609,15 @@ export async function mountHero() {
     lastPointer = performance.now();
     play();
   };
-  addEventListener("pointermove", stir, { passive: true });
+  const point = (event: PointerEvent) => {
+    // Solo el ratón: el dedo ya mueve las capas al deslizar.
+    if (event.pointerType === "mouse") {
+      leanTargetX = clamp((event.clientX / window.innerWidth) * 2 - 1, -1, 1);
+      leanTargetY = clamp((event.clientY / window.innerHeight) * 2 - 1, -1, 1);
+    }
+    stir(event);
+  };
+  addEventListener("pointermove", point, { passive: true });
   // El dedo va por `touch`: al empezar un scroll, el navegador cancela su puntero, pero
   // `touchmove` sigue llegando y el rastro no se corta al cambiar de escena.
   const touch = (event: TouchEvent) => {

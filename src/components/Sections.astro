@@ -207,6 +207,9 @@ const photoNoise = staticNoise(13, 26, 0.2);
     position: relative;
     justify-content: flex-start;
     align-items: center;
+    /* La última escena no tiene otra debajo que la empuje: si no crece al esconderse
+       las barras del móvil, no llega arriba y el título se separa del logo. */
+    min-height: 100dvh;
     /* Medio título por encima del centro: su línea mide 1,2 veces la letra. */
     padding: calc(50svh - 0.6 * var(--text-lg)) var(--space-gutter) var(--space-gutter);
     text-align: center;
