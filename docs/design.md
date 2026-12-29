@@ -70,7 +70,8 @@ CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
   resto de la página.
 - Las dos versiones salen de `npm run prepare:painting <imagen>`. El recorte, la luz del pueblo y
   la saturación están en [`prepare-painting.mjs`](../scripts/prepare-painting.mjs).
-- **No aparece en la vista previa del enlace**: ahí solo va el logo. Es una sorpresa.
+- **No aparece en la vista previa del enlace ni en el banner del README**: ahí solo va el logo. Es
+  una sorpresa. Las dos imágenes salen del mismo dibujo, [`logo-art.mjs`](../scripts/logo-art.mjs).
 
 ## Enlaces y botones
 
