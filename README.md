@@ -1,94 +1,110 @@
+<!-- TODO: assets/banner.svg, cuando Luis elija la idea de las dos escenas. -->
+
 # NeoBmo
 
-Sitio personal de Luis Rodríguez (NeoBmo), versión 7: un portafolio que se recorre como una obra en terminal.
+**Mi portafolio: un montón de caracteres sueltos que se ordenan hasta formar *La noche estrellada*.**
 
-**En vivo:** https://neobmo.github.io/
+[Recórrelo en vivo](https://neobmo.github.io/)
 
-## Qué es
+<img src="assets/portada.webp" width="100%" alt="Portada del sitio: La noche estrellada de Van Gogh dibujada con caracteres de colores sobre fondo negro, con la luna arriba a la derecha y el ciprés a la izquierda.">
 
-Una sola página coreografiada. Un lienzo de caracteres fijo detrás de todo cambia de figura según avanza el visitante:
+NeoBmo es mi marca; yo soy Luis Rodríguez, desarrollador web. Aquí cuento quién soy, qué he
+construido y cómo trabajo con IA. No es una plantilla: el dibujo, el movimiento y los textos se
+hicieron para este sitio.
 
-1. El caos forma *La noche estrellada*, dibujada con caracteres.
-2. La pintura se disuelve en el logo `\|°` y el saludo se escribe solo.
-3. El logo se deshace en un ruido de caracteres que acompaña toda la página.
-4. Cada escena (proyectos, método, contacto) forma su propio símbolo con ese ruido.
+<!-- TODO: por qué existe. Falta que Luis cuente qué quería probar y por qué esta pintura. -->
 
-La intro corre sola. Después, el visitante no arrastra la página: un gesto pequeño lo lleva a la parada siguiente. El lienzo reacciona al puntero, al tacto, a la velocidad del scroll y a los clics.
+## Cómo se recorre
 
-## Principios
+1. El caos forma la pintura, carácter por carácter.
+2. La pintura se deshace en el logo, `\|°`, y un saludo se escribe solo.
+3. El logo se suelta en un ruido de caracteres que te acompaña toda la página.
+4. En cada parada, ese ruido dibuja algo: un cuaderno para el blog, un libro de cuentas para
+   Cuadre, una escalera para lo que voy aprendiendo.
 
-- **Minimalismo.** Astro, TypeScript y CSS. Sin librerías de UI ni de animación.
-- **Rendimiento.** El lienzo se dibuja con WebGL (Canvas 2D de respaldo), mide los fotogramas durante la intro y baja de calidad solo si el equipo no llega. En reposo no dibuja nada.
-- **Mejora progresiva.** Sin JavaScript el contenido sigue ahí y los enlaces funcionan. Con `prefers-reduced-motion` no hay raíles ni animación.
-- **Cada animación comunica un estado** y anima solo `transform` y `opacity`.
+No hace falta arrastrar la página: un gesto pequeño te lleva a la parada siguiente. Los
+caracteres responden al ratón, al dedo y a los clics.
 
-## Stack
+## Las decisiones
 
-- [Astro](https://astro.build) como generador estático.
-- TypeScript, CSS y WebGL escritos a mano.
-- JetBrains Mono, servida desde el propio sitio.
-- GitHub Pages para publicar.
+- **Un solo dibujo para toda la página.** Hay un lienzo fijo detrás del contenido, y un número
+  le dice qué formar: 0 es la pintura, 1 el logo, 2 el ruido y desde ahí, una figura por parada.
+  Así nada se corta entre una escena y otra.
+- **El equipo del visitante manda.** Durante la intro, el lienzo mide si el equipo llega; si no,
+  usa menos caracteres y más grandes. En reposo no dibuja nada.
+- **El contenido no depende de la animación.** Sin JavaScript, los textos y los enlaces siguen
+  ahí. Si tu sistema pide menos movimiento, ves la pintura quieta y la página se desplaza normal.
+- **Sin librerías de interfaz ni de animación.** Astro genera las páginas; el lienzo es
+  TypeScript y WebGL escritos para este sitio, con Canvas 2D de respaldo.
 
-## Desarrollo
+## Pruébalo
 
-Requiere Node 24 (ver `.nvmrc`).
+Necesitas [Node](https://nodejs.org) 24.
 
 ```bash
+git clone https://github.com/NeoBmo/neobmo.github.io.git
+cd neobmo.github.io
 npm install
-```
-
-```bash
 npm run dev
 ```
 
-```bash
-npm run build
-```
+Abre `http://localhost:4321`.
 
-`npm run build` verifica los tipos (`astro check`) y genera el sitio en `dist/`. El proyecto no tiene tests automáticos: los cambios se comprueban con esa compilación y en un navegador real, en escritorio, en móvil y con movimiento reducido.
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Servidor local, con los cambios al instante |
+| `npm run build` | Revisa los tipos y genera el sitio en `dist/` |
+| `npm run preview` | Sirve lo que generó `build` |
+| `npm run check` | Solo la revisión de tipos |
+| `npm run prepare:painting <imagen>` | Prepara la pintura en horizontal y en vertical para teléfonos |
+| `npm run prepare:share` | Regenera la imagen que se ve al compartir el enlace |
 
-## Estructura
+No hay tests automáticos. Cada cambio se comprueba con `npm run build` y en un navegador real:
+escritorio, móvil y con movimiento reducido.
 
-```
-src/
-  components/   Hero, Backdrop (el lienzo), Sections, Projects, Sheet (ventana de lectura)
-  content/      el texto del sitio, en Markdown
-  lib/ascii/    motor del lienzo: partículas, formaciones y dibujo en WebGL
-  lib/          partitura, símbolos ASCII y el saludo que se escribe solo
-  scripts/      lo que corre en el navegador: hero, raíles, índice, ventanas
-  pages/        portada, páginas de detalle, 404, robots.txt y sitemap.xml
-  styles/       tokens y estilos globales
-scripts/        preparación de recursos (pintura e imagen para compartir)
-```
+<details>
+<summary>Cambiar los textos</summary>
 
-## Cómo funciona
+Todo el texto está en Markdown y tiene dos profundidades: el `summary` es lo que se ve en la
+portada y el cuerpo es la historia completa.
 
-- **Una sola partitura.** `src/scripts/hero.ts` lleva un número: 0 es la pintura, 1 el logo, 2 solo ruido y de ahí en adelante un símbolo por escena. La intro lo mueve con el reloj y después lo mueve el scroll; el lienzo lo persigue con suavidad.
-- **El lienzo.** `src/lib/ascii/convergence.ts` mueve los caracteres entre formaciones y `glyph-renderer.ts` los dibuja en una sola llamada.
-- **Los raíles.** `src/scripts/rails.ts` lleva la rueda y el teclado de parada en parada; el dedo lo encaja el navegador con `scroll-snap`.
-- **El saludo.** Se escribe solo bajo el logo y, al abrirse la página, sube a su sitio como título de «Sobre mí».
-- **Ventanas de lectura.** «Leer más» abre el texto completo en un `<dialog>` sobre la escena. El enlace sigue apuntando a la página de detalle, que es lo que se abre sin JavaScript.
+- `src/content/sections/`: las secciones. `sobre-mi.md` se publica en `/sobre-mi/`.
+- `src/content/projects/`: los proyectos. `blog.md` se publica en `/proyectos/blog/`.
 
-## Contenido
+Una sección o un proyecto aparece en cuanto existe su archivo. Los campos están en
+`src/content.config.ts`.
 
-Todo el texto vive en Markdown, con dos profundidades: el `summary` del frontmatter es lo que se ve en la portada y el cuerpo es la historia completa.
+</details>
 
-- `src/content/sections/*.md` → secciones (`sobre-mi.md` → `/sobre-mi/`).
-- `src/content/projects/*.md` → proyectos (`blog.md` → `/proyectos/blog/`).
+<details>
+<summary>Estructura del proyecto</summary>
 
-Los campos de cada colección están en `src/content.config.ts`. Una sección o un proyecto aparece en el sitio en cuanto existe su archivo.
+| Ruta | Contenido |
+|---|---|
+| `src/content/` | Los textos |
+| `src/pages/`, `src/layouts/`, `src/components/` | Rutas, plantilla y piezas |
+| `src/lib/ascii/` | El motor del lienzo: mueve los caracteres y los dibuja |
+| `src/lib/` | La coreografía, las figuras de cada parada y el saludo |
+| `src/scripts/` | Lo que corre en el navegador: la intro, las paradas y las ventanas de lectura |
+| `src/styles/` | Colores, medidas y estilos |
+| `src/assets/`, `public/` | Pintura, fuente, logo, retrato e icono |
+| `scripts/` | Preparación de la pintura y de la imagen para compartir |
 
-## Recursos generados
+</details>
 
-- **Pintura.** `npm run prepare:painting <imagen>` genera, desde una reproducción de *La noche estrellada*, la versión horizontal y una reinterpretación vertical para teléfonos. Cada pantalla descarga solo la que necesita.
-- **Imagen para compartir.** `npm run prepare:share` genera `src/assets/share.png` (1200×630): el logo a la izquierda y los caracteres del lienzo formando *La noche estrellada*. Es la vista previa del enlace en LinkedIn, WhatsApp y similares. Se regenera a mano y se commitea; Astro le pone un hash al nombre, así que cada versión tiene una URL nueva y las redes no muestran la vieja.
+<details>
+<summary>Publicación</summary>
 
-## Despliegue
+Cada push a `main` publica en GitHub Pages con `.github/workflows/deploy.yml`. La imagen para
+compartir se regenera a mano y se sube con el commit: Astro le cambia el nombre en cada versión,
+así las redes no muestran la anterior.
 
-Cada push a `main` publica en GitHub Pages mediante `.github/workflows/deploy.yml`.
+</details>
 
-## Licencias
+## Créditos
 
-- Código: © Luis Rodríguez.
-- JetBrains Mono: SIL Open Font License 1.1 (`src/assets/fonts/OFL.txt`).
-- *La noche estrellada* (Vincent van Gogh, 1889): dominio público.
+*La noche estrellada* es de Vincent van Gogh (1889) y está en dominio público. La letra es
+[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), con licencia SIL Open Font License
+([texto](src/assets/fonts/OFL.txt)). El código es © Luis Rodríguez.
+
+Hecho por Luis Rodríguez · [neobmo.github.io](https://neobmo.github.io)
