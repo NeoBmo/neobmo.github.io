@@ -5,9 +5,9 @@ const LETTER = 0.04;
 const ERASE = 0.025;
 /** Cuánto varía cada pulsación, en proporción: escribir a mano no es un metrónomo. */
 const JITTER = 0.6;
-/** Pausas: tras una coma, antes de empezar a borrar y después de borrar. */
+/** Pausas: tras una coma, con una toma completa antes de borrarla y después de borrar. */
 const COMMA_PAUSE = 0.18;
-const BEFORE_ERASE = 0.45;
+const TAKE_HOLD = 1.2;
 const AFTER_ERASE = 0.15;
 
 /** Lo que muestra la terminal desde el segundo `at`. */
@@ -38,7 +38,7 @@ export function keystrokes(takes: readonly string[]): Keystroke[] {
     if (index > 0) {
       let shared = 0;
       while (shared < text.length && text[shared] === take[shared]) shared++;
-      at += BEFORE_ERASE;
+      at += TAKE_HOLD;
       while (text.length > shared) press(text.slice(0, -1), ERASE);
       at += AFTER_ERASE;
     }
@@ -49,6 +49,12 @@ export function keystrokes(takes: readonly string[]): Keystroke[] {
   });
 
   return strokes;
+}
+
+/** El segundo en que la primera toma ya se ha leído y la terminal puede seguir. */
+export function firstTakeRead(strokes: readonly Keystroke[], takes: readonly string[]) {
+  const complete = strokes.find(({ text }) => text === takes[0]);
+  return complete ? complete.at + TAKE_HOLD : 0;
 }
 
 /** Lo que muestra la terminal a los `seconds` de empezar a escribir. */

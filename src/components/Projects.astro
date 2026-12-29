@@ -99,15 +99,29 @@ const total = String(projects.length).padStart(2, "0");
     line-height: 1.2;
   }
 
+  /* Si no caben en una línea se reparten: nunca queda una sola palabra en la segunda. */
   .stack {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3em 1.2em;
     margin: 1em 0 0;
     padding: 0;
     font-size: var(--text-sm);
     color: var(--color-dim);
+    text-wrap: balance;
     list-style: none;
+  }
+
+  .stack li {
+    display: inline-block;
+  }
+
+  .stack li:not(:last-child) {
+    margin-right: 1.2em;
+  }
+
+  /* Con sitio al lado, la línea puede pasar del ancho del texto antes que partirse. */
+  @media (min-width: 64rem) {
+    .stack {
+      white-space: nowrap;
+    }
   }
 
   /* El cierre de la ventana: una línea separa lo leído de lo que sigue. */

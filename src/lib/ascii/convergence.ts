@@ -72,6 +72,11 @@ const SYMBOL_WIDE = { x: 0.76, y: 0.5, width: 0.28, height: 0.4 };
 const SYMBOL_TALL = { x: 0.5, y: 0.24, width: 0.7, height: 0.26 };
 const SYMBOL_MAX_SCALE = 2.2;
 /**
+ * Lo más que se separa del texto en horizontal, en píxeles: en una pantalla ancha
+ * el dibujo se queda junto a su columna en vez de irse con el borde.
+ */
+const SYMBOL_MAX_GAP = 112;
+/**
  * Los caracteres se dibujan una vez al doble de tamaño: así los símbolos, que los
  * amplían, siguen nítidos.
  */
@@ -270,6 +275,8 @@ export class Convergence {
     /** Arte ASCII de cada escena que sigue al horizonte, en orden. */
     symbols: readonly SymbolArt[] = [],
     portrait = false,
+    /** Dónde acaba la columna de texto, en píxeles: el dibujo no se aleja de ella. */
+    textEdge = Infinity,
   ) {
     this.field = painting.field;
     this.focus = painting.focus;
@@ -297,7 +304,7 @@ export class Convergence {
     };
 
     this.populate(this.sampleCells());
-    this.buildFormations(logo, symbols, portrait, pixelRatio);
+    this.buildFormations(logo, symbols, portrait, pixelRatio, textEdge);
     this.renderer.setup({
       width,
       height,
@@ -869,6 +876,7 @@ export class Convergence {
     symbols: readonly SymbolArt[],
     portrait: boolean,
     pixelRatio: number,
+    textEdge: number,
   ) {
     const { count } = this;
     const random = createRandom(this.seed + 1);
@@ -907,7 +915,7 @@ export class Convergence {
     this.formations = [
       this.logoFormation(logo, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
       emptyFormation(),
-      ...symbols.map((symbol) => this.artFormation(symbol, portrait, pixelRatio)),
+      ...symbols.map((symbol) => this.artFormation(symbol, portrait, pixelRatio, textEdge)),
       this.logoFormation(logo, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
     ];
 
@@ -951,7 +959,12 @@ export class Convergence {
   }
 
   /** Convierte un dibujo de arte ASCII en figura: cada carácter ocupa su celda. */
-  private artFormation({ art, parts = [] }: SymbolArt, portrait: boolean, pixelRatio: number): Formation {
+  private artFormation(
+    { art, parts = [] }: SymbolArt,
+    portrait: boolean,
+    pixelRatio: number,
+    textEdge: number,
+  ): Formation {
     const { width, height, count } = this;
     const box = portrait ? SYMBOL_TALL : SYMBOL_WIDE;
     const rows = art.length;
@@ -972,7 +985,9 @@ export class Convergence {
     // En píxeles enteros de pantalla: a medio píxel, dos caracteres vecinos pintan
     // la misma columna y aparece una raya entre ellos.
     const snap = (value: number) => Math.round(value * pixelRatio) / pixelRatio;
-    const left = snap(width * box.x - (cols * cellWidth) / 2);
+    const centered = width * box.x - (cols * cellWidth) / 2;
+    // En vertical va encima del texto: ahí la columna no cuenta.
+    const left = snap(portrait ? centered : Math.min(centered, textEdge + SYMBOL_MAX_GAP));
     const top = snap(height * box.y - (rows * cellHeight) / 2);
 
     const x = new Float32Array(count);
