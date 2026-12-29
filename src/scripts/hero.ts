@@ -367,8 +367,8 @@ export async function mountHero() {
       position === drawnPosition && veil === drawnVeil && shown === drawnShown && loose === drawnLoose;
     if (unchanged && !stirred && !drawnStirred) {
       if (position >= 1) {
-        // Figura quieta y en su destino: solo queda el ruido de fondo, que se dibuja
-        // despacio. Si la ventana de lectura lo tapa casi entero, se detiene. El primer
+        // Figura quieta y en su destino: solo quedan el ruido de fondo o la respiración
+        // de la pintura, que se dibujan despacio. Si la ventana de lectura lo tapa casi entero, se detiene. El primer
         // fotograma tras reanudar no mide tiempo: se espera al siguiente para que el
         // gesto que lo despertó llegue a notarse.
         const settled =
@@ -381,8 +381,7 @@ export async function mountHero() {
           !stirring;
         const covered = sheet !== null && sheet.offsetWidth >= window.innerWidth * SHEET_FULL;
         if (settled && covered) return pause();
-        // La pintura respira a pleno ritmo; el ruido solo, despacio.
-        if (shown === 0 && now - lastDraw < AMBIENT_FRAME_MS) return;
+        if (now - lastDraw < AMBIENT_FRAME_MS) return;
       }
     }
 
@@ -591,7 +590,14 @@ export async function mountHero() {
   // `touchmove` sigue llegando y el rastro no se corta al cambiar de escena.
   const touch = (event: TouchEvent) => {
     touching = !reducedMotion.matches && event.touches.length > 0;
-    if (touching) stir(event.touches[0]);
+    if (!touching) return;
+    const [finger] = event.touches;
+    // Un dedo que vuelve a apoyarse empieza ahí: no barre desde donde se levantó.
+    if (event.type === "touchstart") {
+      force = 0;
+      scene.disturb(finger.clientX, finger.clientY, 0, sway, 0);
+    }
+    stir(finger);
   };
   for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) {
     addEventListener(type, touch, { passive: true });

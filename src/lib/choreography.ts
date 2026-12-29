@@ -54,7 +54,7 @@ export const SCENE_HOLD = 0.25;
  */
 export const FINALE_HOLD = 0.3;
 
-/** Con la figura quieta solo se mueve el ruido de fondo: se dibuja a este ritmo. */
+/** En reposo solo se mueven el ruido y la respiración de la pintura: a este ritmo. */
 export const AMBIENT_FRAME_MS = 1000 / 20;
 
 /** Opacidad del lienzo cuando hay texto encima. */
