@@ -27,11 +27,12 @@ caracteres responden al ratón, al dedo y a los clics.
 
 ## Las decisiones
 
-- **Un solo dibujo para toda la página.** Hay un lienzo fijo detrás del contenido, y un número
-  le dice qué formar: 0 es la pintura, 1 el logo, 2 el ruido y desde ahí, una figura por parada.
-  Así nada se corta entre una escena y otra.
-- **El equipo del visitante manda.** Durante la intro, el lienzo mide si el equipo llega; si no,
-  usa menos caracteres y más grandes. En reposo no dibuja nada.
+- **Un solo dibujo para toda la página.** Hay un lienzo fijo detrás del contenido. Según la
+  parada, forma la pintura, el logo, una figura o solo ruido, y cada cambio parte de donde están
+  los caracteres: nada se corta entre una escena y otra.
+- **El equipo del visitante manda.** El lienzo mide si el equipo llega; si no, usa menos
+  caracteres y más grandes. En el nivel más bajo, si nadie lo toca, se detiene.
+- **La segunda visita no descarga lo que ya tiene.** Y la portada abre sin conexión.
 - **El contenido no depende de la animación.** Sin JavaScript, los textos y los enlaces siguen
   ahí. Si tu sistema pide menos movimiento, ves la pintura quieta y la página se desplaza normal.
 - **Sin librerías de interfaz ni de animación.** Astro genera las páginas; el lienzo es
@@ -62,6 +63,8 @@ Abre `http://localhost:4321`.
 No hay tests automáticos. Cada cambio se comprueba con `npm run build` y en un navegador real:
 escritorio, móvil y con movimiento reducido.
 
+Antes de cambiar un color, un tamaño o un tiempo, mira el [manual de diseño](docs/design.md).
+
 <details>
 <summary>Cambiar los textos</summary>
 
@@ -88,6 +91,7 @@ Una sección o un proyecto aparece en cuanto existe su archivo. Los campos está
 | `src/scripts/` | Lo que corre en el navegador: la intro, las paradas y las ventanas de lectura |
 | `src/styles/` | Colores, medidas y estilos |
 | `src/assets/`, `public/` | Pintura, fuente, logo, retrato e icono |
+| `docs/` | El manual de diseño |
 | `scripts/` | Preparación de la pintura y de la imagen para compartir |
 
 </details>

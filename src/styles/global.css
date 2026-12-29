@@ -57,7 +57,7 @@ a {
 
 /* Columna de lectura: márgenes en móvil y un ancho cómodo en pantallas grandes. */
 .reading {
-  max-width: calc(68ch + 2 * var(--space-gutter));
+  max-width: calc(var(--measure-reading) + 2 * var(--space-gutter));
   margin-inline: auto;
   padding: var(--space-gutter);
 }
@@ -108,7 +108,7 @@ html[data-reading] {
 
 /* El texto no llena la columna: a su derecha se forma el símbolo. */
 .scene__body {
-  max-width: 40ch;
+  max-width: var(--measure-scene);
 }
 
 .scene__note {
@@ -130,9 +130,9 @@ html[data-reading] {
 @media screen and (prefers-reduced-motion: no-preference) {
   [data-reveal] .scene :is(.scene__body, .panel) > * {
     transition:
-      opacity 0.5s var(--ease-out),
-      transform 0.6s var(--ease-out);
-    transition-delay: calc(var(--order, 0) * 70ms);
+      opacity var(--time-slow) var(--ease-out),
+      transform var(--time-slow) var(--ease-out);
+    transition-delay: calc(var(--order, 0) * var(--stagger));
   }
 
   [data-reveal] .scene:not([data-present]) :is(.scene__body, .panel) > * {
@@ -167,7 +167,7 @@ html[data-reading] {
 @media (max-aspect-ratio: 6/7) {
   .scene[data-symbol] {
     justify-content: flex-end;
-    padding-bottom: 12svh;
+    padding-bottom: var(--scene-lift);
   }
 }
 

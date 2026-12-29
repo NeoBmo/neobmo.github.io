@@ -187,11 +187,11 @@ const photoNoise = staticNoise(13, 26, 0.2);
 
     /* Al abrirse la página, la terminal sube a su sitio y el resto aparece. */
     .opening {
-      transition: transform 1s var(--ease-out);
+      transition: transform var(--time-scene) var(--ease-out);
     }
 
     .opening > * {
-      transition: opacity 0.8s var(--ease-out) 0.3s;
+      transition: opacity var(--time-scene) var(--ease-out) var(--time-base);
     }
 
     /* Durante la intro el bloque espera con la terminal en el centro de la
@@ -259,7 +259,7 @@ const photoNoise = staticNoise(13, 26, 0.2);
   }
 
   .panel {
-    max-width: 44ch;
+    max-width: var(--measure-panel);
   }
 
   .panel h2 {

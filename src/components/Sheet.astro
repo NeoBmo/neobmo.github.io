@@ -54,7 +54,7 @@ const FILLED = "┃\n".repeat(200);
     --sheet-x: var(--space-gutter);
     --sheet-y: var(--space-gutter);
 
-    width: min(76ch, 100vw - 2 * var(--sheet-x));
+    width: min(var(--measure-sheet), 100vw - 2 * var(--sheet-x));
     max-width: none;
     max-height: calc(100svh - 2 * var(--sheet-y));
     padding: 0;
@@ -347,7 +347,7 @@ const FILLED = "┃\n".repeat(200);
 
   @media (prefers-reduced-motion: no-preference) {
     :global(:is(main, .waypoints)) {
-      transition: opacity 0.3s var(--ease-out);
+      transition: opacity var(--time-base) var(--ease-out);
     }
 
     /* Se enciende como la terminal: una línea que se abre. */
@@ -355,10 +355,10 @@ const FILLED = "┃\n".repeat(200);
       opacity: 0;
       transform: scaleY(0.04);
       transition:
-        opacity 0.2s var(--ease-out),
-        transform 0.25s var(--ease-out),
-        overlay 0.25s allow-discrete,
-        display 0.25s allow-discrete;
+        opacity var(--time-quick) var(--ease-out),
+        transform var(--time-quick) var(--ease-out),
+        overlay var(--time-quick) allow-discrete,
+        display var(--time-quick) allow-discrete;
     }
 
     .sheet[open] {
@@ -368,8 +368,8 @@ const FILLED = "┃\n".repeat(200);
 
     .sheet__body {
       transition:
-        --fade-top 0.2s var(--ease-out),
-        --fade-bottom 0.2s var(--ease-out);
+        --fade-top var(--time-quick) var(--ease-out),
+        --fade-bottom var(--time-quick) var(--ease-out);
     }
 
     @starting-style {
