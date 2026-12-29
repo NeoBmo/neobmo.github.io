@@ -19,6 +19,8 @@ export const GLYPH_STRIDE = 5;
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
 
 export interface GlyphRenderer {
+  /** Falso en el respaldo: ahí cada carácter cuesta mucho más. */
+  readonly accelerated: boolean;
   setup(stage: GlyphStage): void;
   /**
    * Dibuja `count` caracteres. `color` (0–1) los tiñe con la pintura y
@@ -199,6 +201,7 @@ function webglRenderer(
   build();
 
   return {
+    accelerated: true,
     setup,
     draw(glyphs, count, color, opacity) {
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -215,6 +218,7 @@ function canvasRenderer(canvas: HTMLCanvasElement, context: CanvasRenderingConte
   let stage: GlyphStage | undefined;
 
   return {
+    accelerated: false,
     setup(next) {
       stage = next;
     },

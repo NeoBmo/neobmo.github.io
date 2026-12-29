@@ -88,10 +88,8 @@ const SWAY_CELLS = 1.6;
 
 /**
  * Ruido de fondo: caracteres sueltos que llenan el negro y de los que salen las
- * figuras. Cuántos hay, como parte de las celdas de la pantalla.
+ * figuras. Cuánto se aleja cada uno de su sitio al vagar, en alturas de celda.
  */
-const AMBIENT_DENSITY = 0.05;
-/** Cuánto se aleja cada uno de su sitio al vagar, en alturas de celda. */
 const AMBIENT_DRIFT = 1.4;
 /**
  * Profundidad: cada carácter del ruido está a una distancia, y el scroll lo
@@ -270,6 +268,8 @@ export class Convergence {
   // Lista de caracteres del fotograma: el dibujo la recibe entera, de una vez.
   private batch = new Float32Array(0);
   private opacity = 1;
+  /** Caracteres del último dibujo. */
+  drawn = 0;
   // Cuánto se ha soltado la figura en el ruido (0–1), sin cambiar de escena.
   private loose = 0;
 
@@ -278,6 +278,11 @@ export class Convergence {
     this.canvas = canvas;
     this.fontFamily = fontFamily;
     this.seed = seed;
+  }
+
+  /** Si dibuja la tarjeta gráfica. */
+  get accelerated() {
+    return this.renderer.accelerated;
   }
 
   layout(
@@ -295,6 +300,8 @@ export class Convergence {
     textEdge = Infinity,
     /** Altura que se ve con las barras del navegador a la vista. */
     safeHeight = height,
+    /** Cuántos caracteres de ruido hay, como parte de las celdas de la pantalla. */
+    density = 0.05,
   ) {
     this.field = painting.field;
     this.focus = painting.focus;
@@ -329,7 +336,7 @@ export class Convergence {
 
     this.populate(this.sampleCells());
     this.magnet.reset(this.noise, cellHeight);
-    this.buildFormations(logo, symbols, portrait, pixelRatio, textEdge);
+    this.buildFormations(logo, symbols, portrait, pixelRatio, textEdge, density);
     this.renderer.setup({
       width,
       height,
@@ -525,7 +532,7 @@ export class Convergence {
       batch[filled++] = alpha;
     }
 
-    this.renderer.draw(batch, filled / GLYPH_STRIDE, 0, this.opacity);
+    this.flush(filled, 0);
   }
 
   /**
@@ -592,7 +599,7 @@ export class Convergence {
     }
 
     // El color llega con la figura: mientras es ruido, apenas se tiñe.
-    this.renderer.draw(batch, filled / GLYPH_STRIDE, emerge, this.opacity);
+    this.flush(filled, emerge);
   }
 
   /**
@@ -665,7 +672,13 @@ export class Convergence {
       batch[filled++] = 1;
     }
 
-    this.renderer.draw(batch, filled / GLYPH_STRIDE, color, this.opacity);
+    this.flush(filled, color);
+  }
+
+  /** Manda a dibujar los `filled` valores que ya están en la lista. */
+  private flush(filled: number, color: number) {
+    this.drawn = filled / GLYPH_STRIDE;
+    this.renderer.draw(this.batch, this.drawn, color, this.opacity);
   }
 
   /** Si el visitante altera este fotograma, lo abre en el imán. */
@@ -923,6 +936,7 @@ export class Convergence {
     portrait: boolean,
     pixelRatio: number,
     textEdge: number,
+    density: number,
   ) {
     const { count } = this;
     const random = createRandom(this.seed + 1);
@@ -947,7 +961,7 @@ export class Convergence {
     }
 
     // El ruido de fondo: una parte de los caracteres, repartida por toda la pantalla.
-    this.alive = Math.min(count, Math.round(this.cols * this.rows * AMBIENT_DENSITY));
+    this.alive = Math.min(count, Math.round(this.cols * this.rows * density));
     this.ambient = new Uint8Array(count);
     this.ambientX = new Float32Array(count);
     this.ambientY = new Float32Array(count);

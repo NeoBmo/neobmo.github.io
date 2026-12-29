@@ -101,6 +101,12 @@ const photoNoise = staticNoise(13, 26, 0.2);
           ) : (
             more
           )}
+          {/* Solo aparece donde el teléfono exige pedir permiso para saber su inclinación. */}
+          {data.greeting.length > 0 && (
+            <button class="tilt" type="button" hidden data-tilt>
+              Mover con el teléfono
+            </button>
+          )}
           {data.finale && (
             <footer class="scene__note signature">
               <span aria-hidden="true">\|°</span> NeoBmo · {year}
@@ -154,6 +160,24 @@ const photoNoise = staticNoise(13, 26, 0.2);
     font-size: var(--text-base);
     font-weight: 600;
     color: var(--color-dim);
+  }
+
+  /* Se lee como un enlace más, pero discreto: es un extra, no una invitación. */
+  .tilt {
+    margin: 1.4em 0 0;
+    padding: 0.4em 0;
+    font: inherit;
+    font-size: var(--text-sm);
+    color: var(--color-dim);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .tilt:not([hidden]) {
+    display: block;
   }
 
   @media (prefers-reduced-motion: no-preference) {
