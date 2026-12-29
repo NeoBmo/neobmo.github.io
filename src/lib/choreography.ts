@@ -26,20 +26,20 @@ export const RATE_RESPONSE = 2.5;
 /** Qué tan rápido los caracteres alcanzan al scroll, por segundo. */
 export const STAGE_RESPONSE = 8;
 
-/** Milisegundos que el puntero sigue empujando después de su último movimiento. */
+/** Milisegundos que el puntero sigue atrayendo después de su último movimiento. */
 export const POINTER_HOLD_MS = 180;
-/** Qué tan rápido crece y se apaga el empuje del puntero, por segundo. */
-export const POINTER_RESPONSE = 6;
+/** Qué tan rápido crece y se apaga la atracción del puntero, por segundo. */
+export const POINTER_RESPONSE = 12;
 /** Pantallas por segundo de scroll que dan el arrastre máximo. */
 export const SWAY_FULL = 3;
 /** Qué tan rápido el arrastre sigue a la velocidad del scroll, por segundo. */
 export const SWAY_RESPONSE = 7;
 
-/** Lo que dura la onda de un clic y hasta dónde llega, como parte de la diagonal. */
-export const WAVE_DURATION_MS = 1400;
-export const WAVE_REACH = 0.3;
-/** Ondas a la vez: una más sustituye a la más antigua. */
-export const MAX_WAVES = 3;
+/**
+ * Milisegundos que el puntero no atrae después de un clic: si no, el temblor de la
+ * mano cerraría el hueco nada más abrirse.
+ */
+export const REPEL_HOLD_MS = 700;
 
 /**
  * Parte del recorrido entre dos proyectos en la que el símbolo se queda quieto, a
@@ -54,13 +54,8 @@ export const SCENE_HOLD = 0.25;
  */
 export const FINALE_HOLD = 0.3;
 
-/**
- * Con la figura quieta solo se mueve el ruido de fondo: se dibuja a este ritmo, y
- * tras este rato sin gestos el lienzo se duerme hasta el siguiente. Es lo que
- * cuida la batería de un teléfono.
- */
+/** Con la figura quieta solo se mueve el ruido de fondo: se dibuja a este ritmo. */
 export const AMBIENT_FRAME_MS = 1000 / 20;
-export const AMBIENT_REST_MS = 20_000;
 
 /** Opacidad del lienzo cuando hay texto encima. */
 export const HORIZON_ALPHA = 0.4;

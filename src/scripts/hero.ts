@@ -1,11 +1,10 @@
 import logoUrl from "../assets/logo.svg?url";
 import { loadImageField, type ImageField } from "../lib/ascii/image-field";
 import { PAINTINGS, PORTRAIT_QUERY } from "../lib/painting";
-import { CALM_STRIDE, Convergence, WAVE_STRIDE, type Painting } from "../lib/ascii/convergence";
+import { CALM_STRIDE, Convergence, type Painting } from "../lib/ascii/convergence";
 import { clamp, easeInOutCubic, lerp, smoothstep } from "../lib/ascii/math";
 import {
   AMBIENT_FRAME_MS,
-  AMBIENT_REST_MS,
   ARRIVAL_DURATION,
   DISSOLVE_DURATION,
   DISSOLVE_START,
@@ -15,17 +14,15 @@ import {
   LOGO_AT,
   LOGO_HOLD,
   MAX_RATE,
-  MAX_WAVES,
   POINTER_HOLD_MS,
   POINTER_RESPONSE,
   RATE_RESPONSE,
   RELEASE_DURATION,
+  REPEL_HOLD_MS,
   SCENE_HOLD,
   STAGE_RESPONSE,
   SWAY_FULL,
   SWAY_RESPONSE,
-  WAVE_DURATION_MS,
-  WAVE_REACH,
 } from "../lib/choreography";
 import { firstTakeRead, keystrokes, typedAt } from "../lib/greeting";
 import { SYMBOLS, SYMBOL_PARTS, type SymbolName } from "../lib/symbols";
@@ -89,7 +86,7 @@ const MAX_CALM = 3;
 /** Con la ventana de lectura más ancha que esto, el lienzo apenas asoma y descansa. */
 const SHEET_FULL = 0.9;
 
-/** Un clic aquí ya tiene su propio efecto: no lanza onda. */
+/** Un clic aquí ya tiene su propio efecto: no aparta nada. */
 const INTERACTIVE = "a, button, input, select, textarea, summary, label, dialog";
 
 const fields = new Map<string, Promise<ImageField>>();
@@ -178,9 +175,8 @@ export async function mountHero() {
   const texts = [...document.querySelectorAll<HTMLElement>(".scene")];
   const range = document.createRange();
   const zones = new Float32Array(MAX_CALM * CALM_STRIDE);
-  // El ruido se mueve solo: se dibuja despacio y se duerme si nadie hace nada.
+  // El ruido se mueve solo: si nadie hace nada, se dibuja despacio.
   let lastDraw = 0;
-  let lastInput = performance.now();
   // La ventana de lectura abierta, si la hay: el dibujo se suelta (0–1) a su alrededor.
   let sheet: HTMLElement | null = null;
   let loose = 0;
@@ -203,14 +199,13 @@ export async function mountHero() {
   let targetX = 0;
   let targetY = 0;
   let lastPointer = -Infinity;
+  // Un dedo apoyado atrae aunque no se mueva; tras un clic, nada atrae por un momento.
+  let touching = false;
+  let lastRepel = -Infinity;
   let force = 0;
   let sway = 0;
   let lastScrollY = 0;
   let drawnStirred = false;
-  // Cada clic lanza una onda que crece desde su punto y se apaga sola.
-  const ripples: { x: number; y: number; start: number }[] = [];
-  const waves = new Float32Array(MAX_WAVES * WAVE_STRIDE);
-  let waveCount = 0;
   // Hasta que el lienzo tiene tamaño no hay nada que dibujar.
   let ready = false;
   let laidOut = "";
@@ -225,15 +220,15 @@ export async function mountHero() {
   logo.src = logoUrl;
 
   // Reduced motion siempre muestra la pintura fija, sin importar dónde iba la coreografía.
-  const draw = () => {
+  const draw = (seconds = 0) => {
     drawnPosition = position;
     drawnVeil = veil;
     drawnShown = shown;
     drawnLoose = loose;
-    drawnStirred = force > 0 || sway !== 0 || waveCount > 0;
+    drawnStirred = force > 0 || sway !== 0 || scene.restless;
     scene.dim(reducedMotion.matches ? 1 : lerp(1, HORIZON_ALPHA, veil));
     if (reducedMotion.matches) return scene.render(elapsed, true);
-    scene.disturb(pointerX, pointerY, force, sway, waves, waveCount);
+    scene.disturb(pointerX, pointerY, force, sway, seconds);
     scene.drift(window.scrollY);
     scene.loosen(loose);
     // Desde el logo mandan las figuras, con el ruido de fondo alrededor.
@@ -349,10 +344,10 @@ export async function mountHero() {
     loose += (looseTarget - loose) * Math.min(delta * STAGE_RESPONSE, 1);
     if (Math.abs(looseTarget - loose) < 0.001) loose = looseTarget;
 
-    const stirring = now - lastPointer < POINTER_HOLD_MS;
+    const stirring = (touching || now - lastPointer < POINTER_HOLD_MS) && now - lastRepel > REPEL_HOLD_MS;
     force += ((stirring ? 1 : 0) - force) * Math.min(delta * POINTER_RESPONSE, 1);
     if (!stirring && force < 0.001) force = 0;
-    // El hueco persigue al puntero en vez de saltar con él.
+    // El imán persigue al puntero en vez de saltar con él.
     pointerX += (targetX - pointerX) * Math.min(delta * STAGE_RESPONSE * 2, 1);
     pointerY += (targetY - pointerY) * Math.min(delta * STAGE_RESPONSE * 2, 1);
 
@@ -364,19 +359,7 @@ export async function mountHero() {
     sway += (clamp(speed / SWAY_FULL, -1, 1) - sway) * Math.min(delta * SWAY_RESPONSE, 1);
     if (speed === 0 && Math.abs(sway) < 0.001) sway = 0;
 
-    while (ripples.length && now - ripples[0].start >= WAVE_DURATION_MS) ripples.shift();
-    waveCount = ripples.length;
-    const reach = Math.hypot(window.innerWidth, window.innerHeight) * WAVE_REACH;
-    for (let index = 0; index < waveCount; index++) {
-      const { x, y, start } = ripples[index];
-      // El anillo sale rápido y frena; su fuerza se apaga antes de llegar al final.
-      const fading = (1 - clamp((now - start) / WAVE_DURATION_MS)) ** 2;
-      waves[index * WAVE_STRIDE] = x;
-      waves[index * WAVE_STRIDE + 1] = y;
-      waves[index * WAVE_STRIDE + 2] = (1 - fading) * reach;
-      waves[index * WAVE_STRIDE + 3] = fading;
-    }
-    const stirred = force > 0 || sway !== 0 || waveCount > 0;
+    const stirred = force > 0 || sway !== 0 || scene.restless;
 
     // Mientras el visitante lo altera, o justo después, hay que redibujar aunque
     // la figura no haya cambiado.
@@ -385,9 +368,9 @@ export async function mountHero() {
     if (unchanged && !stirred && !drawnStirred) {
       if (position >= 1) {
         // Figura quieta y en su destino: solo queda el ruido de fondo, que se dibuja
-        // despacio. Tras un rato sin gestos, el bucle se detiene hasta el próximo.
-        // El primer fotograma tras reanudar no mide tiempo: se espera al siguiente
-        // para que el gesto que lo despertó llegue a notarse.
+        // despacio. Si la ventana de lectura lo tapa casi entero, se detiene. El primer
+        // fotograma tras reanudar no mide tiempo: se espera al siguiente para que el
+        // gesto que lo despertó llegue a notarse.
         const settled =
           !introRunning &&
           position === target &&
@@ -396,16 +379,15 @@ export async function mountHero() {
           loose === looseTarget &&
           delta > 0 &&
           !stirring;
-        // Leyendo no se duerme: es lo que rodea a la ventana, aunque nadie mueva nada.
-        const watched = sheet !== null && sheet.offsetWidth < window.innerWidth * SHEET_FULL;
-        if (settled && !watched && now - lastInput > AMBIENT_REST_MS) return pause();
+        const covered = sheet !== null && sheet.offsetWidth >= window.innerWidth * SHEET_FULL;
+        if (settled && covered) return pause();
         // La pintura respira a pleno ritmo; el ruido solo, despacio.
         if (shown === 0 && now - lastDraw < AMBIENT_FRAME_MS) return;
       }
     }
 
+    draw((now - lastDraw) / 1000);
     lastDraw = now;
-    draw();
     // Solo se mide durante la intro, que es cuando viajan todos los caracteres, y
     // nunca en el último nivel, donde ya no hay nada que decidir.
     if (introRunning && interval > 0 && quality < QUALITY.length - 1) measure(interval);
@@ -444,12 +426,6 @@ export async function mountHero() {
   const pause = () => {
     cancelAnimationFrame(frame);
     frame = 0;
-  };
-
-  /** Un gesto del visitante: despierta el lienzo y reinicia la cuenta del descanso. */
-  const wake = () => {
-    lastInput = performance.now();
-    play();
   };
 
   /** Dónde está el texto de las escenas en pantalla, para que el ruido lo respete. */
@@ -572,7 +548,7 @@ export async function mountHero() {
         : String(1 - smoothstep(0, FINALE_HOLD, entered));
     }
     calm();
-    wake();
+    play();
   };
   const onScroll = () => {
     following ||= requestAnimationFrame(follow);
@@ -585,7 +561,7 @@ export async function mountHero() {
   new MutationObserver(() => {
     sheet = document.querySelector<HTMLElement>("dialog[open]");
     calm();
-    wake();
+    play();
   }).observe(root, { attributeFilter: ["data-reading"] });
 
   for (const type of HURRY_EVENTS) {
@@ -598,21 +574,28 @@ export async function mountHero() {
     );
   }
 
-  // Un solo camino para ratón, lápiz y dedo. Reacciona al movimiento, no a la
-  // presencia: un puntero quieto no deja un hueco y el bucle puede detenerse.
-  const stir = (event: PointerEvent) => {
+  // Atrae el movimiento, no la presencia: un ratón quieto deja que todo se recomponga.
+  const stir = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
     if (reducedMotion.matches) return;
-    targetX = event.clientX;
-    targetY = event.clientY;
+    targetX = clientX;
+    targetY = clientY;
     if (force === 0) {
       pointerX = targetX;
       pointerY = targetY;
     }
     lastPointer = performance.now();
-    wake();
+    play();
   };
   addEventListener("pointermove", stir, { passive: true });
-  addEventListener("pointerdown", stir, { passive: true });
+  // El dedo va por `touch`: al empezar un scroll, el navegador cancela su puntero, pero
+  // `touchmove` sigue llegando y el rastro no se corta al cambiar de escena.
+  const touch = (event: TouchEvent) => {
+    touching = !reducedMotion.matches && event.touches.length > 0;
+    if (touching) stir(event.touches[0]);
+  };
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) {
+    addEventListener(type, touch, { passive: true });
+  }
 
   // `click` y no `pointerdown`: en un teléfono, el dedo que empieza un scroll
   // también dispara `pointerdown`; `click` solo llega con un toque de verdad.
@@ -621,9 +604,10 @@ export async function mountHero() {
     // Un clic hecho con el teclado no tiene punto de origen: llegaría en la esquina.
     if (event.detail === 0) return;
     if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
-    if (ripples.length === MAX_WAVES) ripples.shift();
-    ripples.push({ x: event.clientX, y: event.clientY, start: performance.now() });
-    wake();
+    lastRepel = performance.now();
+    force = 0;
+    scene.repel(event.clientX, event.clientY);
+    play();
   });
 
   // Los observadores van antes del primer dibujo: si el lienzo aún no tiene tamaño,
@@ -639,8 +623,7 @@ export async function mountHero() {
     pause();
     force = 0;
     sway = 0;
-    ripples.length = 0;
-    waveCount = 0;
+    touching = false;
     // Sin movimiento no hay intro: el saludo completo y la página abierta.
     if (reducedMotion.matches) {
       finishTyping();
