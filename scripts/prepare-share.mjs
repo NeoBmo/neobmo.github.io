@@ -1,25 +1,24 @@
-// Genera la imagen de las vistas previas (WhatsApp, LinkedIn, X, Slack):
-// 1200x630, el logo a la izquierda (~30 %) y, a la derecha, el caos de
-// caracteres que se va ordenando hasta formar La noche estrellada, con el
-// mismo vocabulario que el lienzo del sitio.
+// Genera la imagen de las vistas previas (WhatsApp, LinkedIn, X, Slack): 1200x630, el
+// logo escrito con sus propios caracteres, como en el cierre de la página, y un ruido
+// tenue alrededor. La pintura no sale: es la sorpresa al entrar.
 // Uso: node scripts/prepare-share.mjs [salida]
 import sharp from "sharp";
-import { glyphFor, GLYPHS, NOISE } from "../src/lib/ascii/glyphs.ts";
+import { LOGO, NOISE } from "../src/lib/ascii/glyphs.ts";
 
 const [output = "src/assets/share.png"] = process.argv.slice(2);
 
 const SIZE = { width: 1200, height: 630 };
-/** Franja del logo: el 30 % izquierdo. */
-const LOGO_PANEL = 360;
-const LOGO_HEIGHT = 300;
-/** Rejilla de caracteres de la pintura. */
-const CELL = { width: 8, height: 14 };
-const FONT_SIZE = 13;
-
-const cols = Math.floor((SIZE.width - LOGO_PANEL) / CELL.width);
-const rows = Math.floor(SIZE.height / CELL.height);
-const left = SIZE.width - cols * CELL.width;
-const top = Math.round((SIZE.height - rows * CELL.height) / 2);
+/** Lado del cuadro del logo. Cabe en el recorte cuadrado que hacen algunas apps. */
+const LOGO_SIZE = 640;
+/** Caracteres más grandes que en la página: la vista previa se mira en pequeño. */
+const CELL = { width: 11, height: 22 };
+const FONT_SIZE = 21;
+/** Dónde acaban la barra inclinada y la recta, como parte del ancho del logo. */
+const SLASH_END = 0.42;
+const BAR_END = 0.6;
+const NOISE_COUNT = 150;
+/** Lo que el ruido se aparta del logo, en píxeles. */
+const QUIET = 50;
 
 // Semilla fija: el mismo script da siempre la misma imagen.
 let seed = 7;
@@ -30,104 +29,65 @@ const random = () => {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
-// Un píxel de la pintura por celda, igual que la rejilla del lienzo. Primero
-// se recorta a la proporción del área real; luego se reparte en celdas, que
-// son más altas que anchas.
-const area = await sharp("src/assets/starry-night.webp")
-  .resize(cols * CELL.width, rows * CELL.height, { fit: "cover" })
-  .toBuffer();
-const { data } = await sharp(area)
+const escape = (glyph) => glyph.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// Un píxel del logo por celda: donde hay trazo, va su carácter.
+const cols = Math.round(LOGO_SIZE / CELL.width);
+const rows = Math.round(LOGO_SIZE / CELL.height);
+const { data } = await sharp("src/assets/logo.svg", { density: 300 })
   .resize(cols, rows, { fit: "fill" })
-  .removeAlpha()
+  .ensureAlpha()
+  .extractChannel("alpha")
   .raw()
   .toBuffer({ resolveWithObject: true });
 
-const luminance = new Float32Array(cols * rows);
-for (let i = 0; i < luminance.length; i++) {
-  luminance[i] = (0.2126 * data[i * 3] + 0.7152 * data[i * 3 + 1] + 0.0722 * data[i * 3 + 2]) / 255;
-}
-
-/** Orientación del trazo (perpendicular al gradiente) y su coherencia. */
-function stroke(x, y) {
-  let a = 0;
-  let b = 0;
-  let c = 0;
-  for (let dy = -1; dy <= 1; dy++) {
-    for (let dx = -1; dx <= 1; dx++) {
-      const px = Math.min(cols - 2, Math.max(1, x + dx));
-      const py = Math.min(rows - 2, Math.max(1, y + dy));
-      const at = (u, v) => luminance[(py + v) * cols + px + u];
-      const gx = at(1, -1) + 2 * at(1, 0) + at(1, 1) - at(-1, -1) - 2 * at(-1, 0) - at(-1, 1);
-      const gy = at(-1, 1) + 2 * at(0, 1) + at(1, 1) - at(-1, -1) - 2 * at(0, -1) - at(1, -1);
-      a += gx * gx;
-      b += gx * gy;
-      c += gy * gy;
-    }
+const cells = [];
+for (let row = 0; row < rows; row++) {
+  for (let col = 0; col < cols; col++) {
+    if (data[row * cols + col] < 128) continue;
+    const across = (col + 0.5) / cols;
+    const glyph = LOGO[across < SLASH_END ? 0 : across < BAR_END ? 1 : 2];
+    cells.push({ x: col * CELL.width, y: row * CELL.height, glyph });
   }
-  const trace = a + c;
-  return {
-    angle: 0.5 * Math.atan2(2 * b, a - c) + Math.PI / 2,
-    coherence: trace > 1e-6 ? Math.sqrt((a - c) ** 2 + 4 * b * b) / trace : 0,
-  };
 }
 
-const escape = (glyph) => glyph.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const smoothstep = (edge0, edge1, value) => {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
+// El dibujo no llena su cuadro: se centra por lo que de verdad ocupa.
+const bounds = {
+  left: Math.min(...cells.map(({ x }) => x)),
+  right: Math.max(...cells.map(({ x }) => x)) + CELL.width,
+  top: Math.min(...cells.map(({ y }) => y)),
+  bottom: Math.max(...cells.map(({ y }) => y)) + CELL.height,
 };
+const width = bounds.right - bounds.left;
+const height = bounds.bottom - bounds.top;
+const left = (SIZE.width - width) / 2;
+const top = (SIZE.height - height) / 2;
 
-const texts = [];
-for (let y = 0; y < rows; y++) {
-  for (let x = 0; x < cols; x++) {
-    const i = y * cols + x;
-    // De izquierda a derecha, el caos se ordena: junto al logo casi todo es
-    // ruido; al otro lado, la pintura completa.
-    const order = smoothstep(0.05, 0.6, x / cols);
-    const px = left + x * CELL.width;
-    const py = top + y * CELL.height + FONT_SIZE - 2;
+const text = (x, y, glyph, opacity = 1) =>
+  `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill-opacity="${opacity.toFixed(2)}">${escape(glyph)}</text>`;
 
-    if (random() < order) {
-      const { angle, coherence } = stroke(x, y);
-      const glyph = glyphFor(luminance[i], angle, coherence);
-      if (glyph < 0) continue;
-      // Los caracteres toman el color de la pintura, algo aclarado sobre negro.
-      const [r, g, b] = [data[i * 3], data[i * 3 + 1], data[i * 3 + 2]].map((v) =>
-        Math.min(255, Math.round(v * 1.25 + 18)),
-      );
-      texts.push(`<text x="${px}" y="${py}" fill="rgb(${r},${g},${b})">${escape(GLYPHS[glyph])}</text>`);
-    } else if (random() < 0.55 * (1 - order) + 0.08) {
-      // Ruido blanco, desplazado de su celda: aún no encontró su sitio.
-      const glyph = NOISE[Math.floor(random() * NOISE.length)];
-      const jitterX = (random() - 0.5) * CELL.width * 2 * (1 - order);
-      const jitterY = (random() - 0.5) * CELL.height * 2 * (1 - order);
-      const opacity = (0.18 + random() * 0.5).toFixed(2);
-      texts.push(
-        `<text x="${(px + jitterX).toFixed(1)}" y="${(py + jitterY).toFixed(1)}" fill="#fff" fill-opacity="${opacity}">${escape(glyph)}</text>`,
-      );
-    }
-  }
+const texts = cells.map(({ x, y, glyph }) =>
+  text(left + x - bounds.left, top + y - bounds.top + FONT_SIZE * 0.8, glyph),
+);
+for (let n = 0; n < NOISE_COUNT; n++) {
+  const x = random() * SIZE.width;
+  const y = random() * SIZE.height;
+  const glyph = NOISE[Math.floor(random() * NOISE.length)];
+  const opacity = 0.08 + random() * 0.3;
+  const beside = x > left - QUIET && x < left + width + QUIET - CELL.width;
+  const level = y > top - QUIET && y < top + height + QUIET;
+  if (!(beside && level)) texts.push(text(x, y, glyph, opacity));
 }
 
 const field = Buffer.from(
   `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE.width}" height="${SIZE.height}">
-  <g font-family="JetBrains Mono, Consolas, monospace" font-size="${FONT_SIZE}" font-weight="700">${texts.join("")}</g>
+  <g fill="#fff" font-family="JetBrains Mono, Consolas, monospace" font-size="${FONT_SIZE}" font-weight="700">${texts.join("")}</g>
 </svg>`,
 );
 
-const logo = await sharp("src/assets/logo.svg", { density: 300 }).resize({ height: LOGO_HEIGHT }).toBuffer();
-const { width: logoWidth } = await sharp(logo).metadata();
-
 const info = await sharp({ create: { ...SIZE, channels: 3, background: "#000" } })
-  .composite([
-    { input: field, top: 0, left: 0 },
-    {
-      input: logo,
-      top: Math.round((SIZE.height - LOGO_HEIGHT) / 2),
-      left: Math.round((LOGO_PANEL - logoWidth) / 2) + 10,
-    },
-  ])
-  .png({ compressionLevel: 9, palette: true, colours: 128, effort: 10 })
+  .composite([{ input: field, top: 0, left: 0 }])
+  .png({ compressionLevel: 9, palette: true, colours: 64, effort: 10 })
   .toFile(output);
 
 console.log(`${output}  ${info.width}x${info.height}  ${(info.size / 1024).toFixed(1)} KB`);
