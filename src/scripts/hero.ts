@@ -178,6 +178,7 @@ export async function mountHero() {
   let drawnLeanY = 0;
   // La mano nunca está quieta del todo: con el teléfono inclinándose se dibuja menos.
   let tilting = false;
+  const tiltButton = document.querySelector<HTMLElement>("[data-tilt]");
   let lastScrollY = 0;
   let drawnStirred = false;
   // Hasta que el lienzo tiene tamaño no hay nada que dibujar.
@@ -187,14 +188,13 @@ export async function mountHero() {
   // `?demo` enseña el pulso del lienzo; `?demo=calma` fija además el nivel.
   const demo = new URLSearchParams(location.search).get("demo");
   const forced = levelNamed(demo);
-  let level =
-    forced ??
-    rememberedLevel(Date.now()) ??
-    firstLevel({
-      touch: matchMedia("(pointer: coarse)").matches,
-      accelerated: scene.accelerated,
-      cores: navigator.hardwareConcurrency ?? 0,
-    });
+  const highest = firstLevel({
+    touch: matchMedia("(pointer: coarse)").matches,
+    accelerated: scene.accelerated,
+    cores: navigator.hardwareConcurrency ?? 0,
+  });
+  // Lo recordado solo puede bajar: el equipo pudo perder la tarjeta gráfica desde entonces.
+  let level = forced ?? Math.min(rememberedLevel(Date.now()) ?? highest, highest);
   const pace = new Pace();
   // Un nivel nuevo que espera al reposo para notarse menos.
   let relayout = false;
@@ -403,7 +403,8 @@ export async function mountHero() {
 
     draw((now - lastDraw) / 1000);
     lastDraw = now;
-    if (forced !== undefined || level === 0 || interval <= 0) return;
+    // Con un cambio pendiente se sigue dibujando el nivel anterior: medirlo bajaría dos veces.
+    if (forced !== undefined || level === 0 || relayout || interval <= 0) return;
     // En la intro, la referencia es el principio, cuando casi no hay nada que dibujar.
     if (elapsed < BASELINE_UNTIL) pace.idle(interval);
     else if (elapsed >= MEASURE_FROM && pace.busy(interval)) lower();
@@ -413,8 +414,15 @@ export async function mountHero() {
   const lower = () => {
     level--;
     rememberLevel(level, Date.now());
+    if (level === 0) settleTilt();
     if (elapsed < introEnd) layout();
     else relayout = true;
+  };
+
+  /** En calma el teléfono deja de inclinar la escena, y ya no se ofrece. */
+  const settleTilt = () => {
+    tiltButton?.remove();
+    if (tilting) leanTargetX = leanTargetY = 0;
   };
 
   const play = () => {
@@ -576,6 +584,13 @@ export async function mountHero() {
     );
   }
 
+  // El lienzo dormido despierta también con gestos que no mueven nada en pantalla.
+  const wake = () => {
+    lastBusy = performance.now();
+    play();
+  };
+  for (const type of ["wheel", "keydown"] as const) addEventListener(type, wake, { passive: true });
+
   // Atrae el movimiento, no la presencia: un ratón quieto deja que todo se recomponga.
   const stir = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
     if (reducedMotion.matches) return;
@@ -650,8 +665,9 @@ export async function mountHero() {
     play();
   });
 
-  if (!reducedMotion.matches) {
-    mountTilt(document.querySelector<HTMLElement>("[data-tilt]"), (x, y) => {
+  // La calma no se inclina: con la mano siempre en movimiento, el lienzo no descansaría.
+  if (!reducedMotion.matches && level > 0) {
+    mountTilt(tiltButton, (x, y) => {
       if (level === 0) return;
       tilting = true;
       leanTargetX = x;
