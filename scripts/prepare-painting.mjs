@@ -1,8 +1,11 @@
 // Builds the two compact assets the hero samples at runtime from one
 // reproduction of The Starry Night:
-//   - landscape: the painting as it is, downscaled.
-//   - portrait: a vertical reinterpretation assembled from its own pieces,
-//     so phones still see the moon, the cypress and the swirls.
+//   - whole: the painting as it is, downscaled.
+//   - phone: a vertical reinterpretation assembled from its own pieces, so
+//     phones still see the moon, the swirls, the cypress and the village.
+// Both get the village lifted out of the dark: on a black screen, its windows,
+// roofs and bell tower would not read otherwise. Both are also oversaturated:
+// each character averages a patch of brushstrokes, and averaging dulls colour.
 // Usage: node scripts/prepare-painting.mjs <input> [outputDir]
 import sharp from "sharp";
 
@@ -12,6 +15,12 @@ if (!input) {
   console.error("Usage: node scripts/prepare-painting.mjs <input> [outputDir]");
   process.exit(1);
 }
+
+/** Unpainted canvas around the edges of the reproduction, as fractions of its size. */
+const CANVAS_EDGE = { left: 0.011, top: 0.004, right: 0.007, bottom: 0.006 };
+const SATURATION = 1.5;
+/** Where the village starts, with a soft edge: from the hills down, right of the cypress. */
+const VILLAGE = { top: [0.66, 0.76], left: [0.4, 0.47] };
 
 const PORTRAIT = { width: 480, height: 1040 };
 const FEATHER = 80;
@@ -23,23 +32,56 @@ const FEATHER = 80;
  * keeps its proportions. Later pieces with higher `weight` sit in front.
  */
 const PIECES = [
-  { name: "moon", out: [150, 0, 480, 430], center: [0.86, 0.23], height: 0.47 },
-  { name: "swirls", out: [150, 360, 480, 760], center: [0.55, 0.38], height: 0.48 },
-  { name: "village", out: [150, 700, 480, 1040], center: [0.66, 0.8], height: 0.4 },
-  { name: "cypress", out: [0, 0, 230, 1040], center: [0.195, 0.5], height: 1, weight: 3 },
+  { name: "moon", out: [150, 0, 480, 400], center: [0.876, 0.178], height: 0.36 },
+  { name: "swirls", out: [150, 320, 480, 690], center: [0.511, 0.337], height: 0.42 },
+  { name: "village", out: [150, 610, 480, 1040], center: [0.567, 0.8], height: 0.4 },
+  { name: "cypress", out: [0, 0, 230, 1040], center: [0.188, 0.5], height: 1, weight: 3 },
 ];
 
-async function landscape() {
+/** The reproduction without its canvas edge and with the village lit. */
+async function source() {
+  const { width, height } = await sharp(input).metadata();
+  const left = Math.round(width * CANVAS_EDGE.left);
+  const top = Math.round(height * CANVAS_EDGE.top);
+  const painted = await sharp(input)
+    .extract({
+      left,
+      top,
+      width: Math.round(width * (1 - CANVAS_EDGE.right)) - left,
+      height: Math.round(height * (1 - CANVAS_EDGE.bottom)) - top,
+    })
+    .removeAlpha()
+    .toBuffer();
+  const raw = (image) => image.raw().toBuffer({ resolveWithObject: true });
+  const { data, info } = await raw(sharp(painted));
+  const { data: lit } = await raw(sharp(painted).blur(2).clahe({ width: 110, height: 110, maxSlope: 6 }).linear(2.1, -75));
+  const ramp = ([from, to], value) => Math.min(1, Math.max(0, (value - from) / (to - from)));
+  for (let y = 0; y < info.height; y++) {
+    const down = ramp(VILLAGE.top, y / info.height);
+    if (down === 0) continue;
+    for (let x = 0; x < info.width; x++) {
+      const amount = down * ramp(VILLAGE.left, x / info.width);
+      const i = (y * info.width + x) * 3;
+      for (let c = 0; c < 3; c++) data[i + c] += Math.max(0, lit[i + c] - data[i + c]) * amount;
+    }
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } })
+    .modulate({ saturation: SATURATION })
+    .png()
+    .toBuffer();
+}
+
+async function whole(painting) {
   const output = `${outputDir}/starry-night.webp`;
-  const info = await sharp(input)
+  const info = await sharp(painting)
     .resize({ width: 480, withoutEnlargement: true })
     .webp({ quality: 60, effort: 6 })
     .toFile(output);
   report(output, info);
 }
 
-async function portrait() {
-  const { data, info } = await sharp(input).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+async function phone(painting) {
+  const { data, info } = await sharp(painting).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width: sw, height: sh } = info;
   const { width: W, height: H } = PORTRAIT;
 
@@ -103,5 +145,6 @@ function report(output, info) {
   console.log(`${output} · ${info.width}×${info.height} · ${(info.size / 1024).toFixed(1)} KB`);
 }
 
-await landscape();
-await portrait();
+const painting = await source();
+await whole(painting);
+await phone(painting);

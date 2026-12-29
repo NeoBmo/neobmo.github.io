@@ -19,12 +19,27 @@ const TIMING = {
   colorDuration: 0.9,
   lifeStart: 2.2,
   lifeDuration: 1,
+  escapeStart: 2.6,
+  escapeStagger: 6,
 };
 /**
  * Cuánto crece el caos al empezar: los caracteres aparecen en curva exponencial,
  * y al final del tramo llegan unas e⁶ ≈ 400 veces más rápido que al principio.
  */
 const GROWTH = 6;
+
+/**
+ * Los que se escapan del cuadro hacia el negro: cuántos, como parte de las celdas de ese
+ * margen; segundos que tarda cada viaje; y hasta dónde, en celdas, conservan color.
+ */
+const ESCAPE_DENSITY = 0.1;
+const ESCAPE_SECONDS = [9, 20] as const;
+const ESCAPE_COLOR = 7;
+/** Un momento en el que ya están repartidos, para la pintura quieta. */
+const ESCAPED = 200;
+/** Celdas del borde del cuadro que se deshilachan, y cuántas faltan en la última. */
+const FRAY = 3;
+const FRAY_SHARE = 0.55;
 
 /** Points per journey: a random origin, then a stroke that ends at home. */
 const STROKE_STEPS = 18;
@@ -181,8 +196,8 @@ export interface ConvergenceOptions {
 
 export interface Painting {
   field: ImageField;
-  /** Focal point of the cover crop, 0–1 on each axis. */
-  focus: { x: number; y: number };
+  /** `contain` enseña el cuadro entero, con negro alrededor; `cover` llena la pantalla. */
+  fit: "contain" | "cover";
 }
 
 /**
@@ -197,7 +212,7 @@ export class Convergence {
   private readonly colorLayer = document.createElement("canvas");
 
   private field!: ImageField;
-  private focus = { x: 0.5, y: 0.5 };
+  private fit: Painting["fit"] = "cover";
   private atlas!: GlyphAtlas;
   private width = 0;
   private height = 0;
@@ -207,7 +222,17 @@ export class Convergence {
   private gridY = 0;
   private cols = 0;
   private rows = 0;
+  /** Cómo y dónde cae la pintura en la pantalla. */
   private cover = { scale: 1, x: 0, y: 0 };
+  /** Las celdas que ocupa: primera columna y fila, y las siguientes a la última. */
+  private frame = { left: 0, top: 0, right: 0, bottom: 0 };
+  /** Desde este carácter, los que se escapan del cuadro; y lo lejos que llega cada uno. */
+  private escaping = 0;
+  private roam = new Float32Array(0);
+  private restX = 0;
+  private restY = 0;
+  private restAlpha = 1;
+  private restGlyph = EMPTY;
 
   private count = 0;
   private path = new Float32Array(0);
@@ -327,7 +352,7 @@ export class Convergence {
     density = 0.05,
   ) {
     this.field = painting.field;
-    this.focus = painting.focus;
+    this.fit = painting.fit;
     this.width = width;
     this.height = height;
     this.safeHeight = safeHeight;
@@ -349,12 +374,22 @@ export class Convergence {
     this.gridY = (height - this.rows * cellHeight) / 2;
 
     const { width: iw, height: ih } = this.field;
-    const scale = Math.max(width / iw, height / ih);
+    const whole = this.fit === "contain";
+    const scale = whole ? Math.min(width / iw, safeHeight / ih) : Math.max(width / iw, height / ih);
+    const middle = (safeHeight - ih * scale) / 2;
     this.cover = {
       scale,
-      x: (width - iw * scale) * this.focus.x,
-      // Centrada en lo que siempre se ve, sin dejar hueco abajo.
-      y: Math.max(height - ih * scale, (safeHeight - ih * scale) * this.focus.y),
+      x: (width - iw * scale) / 2,
+      // Centrada en lo que siempre se ve; si llena la pantalla, sin dejar hueco abajo.
+      y: whole ? middle : Math.max(height - ih * scale, middle),
+    };
+    const column = (x: number) => clamp(Math.round((x - this.gridX) / cellWidth), 0, this.cols);
+    const line = (y: number) => clamp(Math.round((y - this.gridY) / cellHeight), 0, this.rows);
+    this.frame = {
+      left: column(this.cover.x),
+      top: line(this.cover.y),
+      right: column(this.cover.x + iw * scale),
+      bottom: line(this.cover.y + ih * scale),
     };
 
     this.populate(this.sampleCells());
@@ -637,10 +672,11 @@ export class Convergence {
       // En su sitio, la pintura respira a lo largo de su pincelada, como en la intro.
       const wave = Math.sin(this.phase[i] - time * 1.4) * formed;
       const drift = wave * 0.2 * cellWidth;
-      let x = this.homeX[i] + this.dirX[i] * drift;
-      let y = this.homeY[i] + this.dirY[i] * drift;
+      this.settle(i, time);
+      let x = this.restX + this.dirX[i] * drift;
+      let y = this.restY + this.dirY[i] * drift;
       let scale = 1;
-      let alpha = formed;
+      let alpha = formed * this.restAlpha;
       let glyph: number;
 
       if (wanders) {
@@ -649,12 +685,15 @@ export class Convergence {
         y = lerp(this.atY, y, formed);
         scale = lerp(this.depthScale(), 1, formed);
         alpha =
-          lerp(this.depthAlpha() * this.clearAt(x, y), 1, formed) *
+          lerp(this.depthAlpha() * this.clearAt(x, y), this.restAlpha, formed) *
           lerp(this.seam, 1, smoothstep(SEAM_CLEAR, 1, formed));
       }
 
       if (formed > 0.9) {
-        glyph = glyphFor(this.luminance[i] + wave * 0.09 * this.coherence[i], this.angle[i], this.coherence[i]);
+        glyph =
+          i < this.escaping
+            ? glyphFor(this.luminance[i] + wave * 0.09 * this.coherence[i], this.angle[i], this.coherence[i])
+            : this.restGlyph;
       } else if (wanders && formed < 0.1) glyph = this.ambientGlyph(i, time);
       else glyph = NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
 
@@ -710,8 +749,11 @@ export class Convergence {
       let x: number;
       let y: number;
       let glyph: number;
+      let alpha = 1;
+      this.settle(i, still ? ESCAPED : time);
 
       if (toLogo > 0) {
+        alpha = lerp(this.restAlpha, 1, toLogo);
         this.logoPositionAt(i, toLogo);
         // La pintura no se inclina y el logo sí: lo toma por el camino, sin salto al llegar.
         x = this.atX + this.shapeLeanX * toLogo;
@@ -723,9 +765,13 @@ export class Convergence {
       } else if (progress >= 1) {
         const wave = life > 0 ? Math.sin(this.phase[i] - time * 1.4) * life : 0;
         const drift = wave * 0.2 * cellWidth;
-        x = this.homeX[i] + this.dirX[i] * drift;
-        y = this.homeY[i] + this.dirY[i] * drift;
-        glyph = glyphFor(this.luminance[i] + wave * 0.09 * this.coherence[i], this.angle[i], this.coherence[i]);
+        x = this.restX + this.dirX[i] * drift;
+        y = this.restY + this.dirY[i] * drift;
+        alpha = this.restAlpha;
+        glyph =
+          i < this.escaping
+            ? glyphFor(this.luminance[i] + wave * 0.09 * this.coherence[i], this.angle[i], this.coherence[i])
+            : this.restGlyph;
       } else {
         this.positionAt(i, progress);
         x = this.atX;
@@ -749,10 +795,36 @@ export class Convergence {
       batch[filled++] = y;
       batch[filled++] = glyph;
       batch[filled++] = 1;
-      batch[filled++] = 1;
+      batch[filled++] = alpha;
     }
 
     this.flush(filled, color);
+  }
+
+  /**
+   * Deja en `restX`, `restY` y `restAlpha` el sitio del carácter `n` con la pintura
+   * formada. Los que se escapan esperan su turno en el borde, se alejan y vuelven a
+   * empezar. Pierden el color por dónde están: lo da `sampleCells`.
+   */
+  private settle(n: number, time: number) {
+    this.restX = this.homeX[n];
+    this.restY = this.homeY[n];
+    this.restAlpha = 1;
+    if (n < this.escaping) return;
+    const seed = this.noise[n];
+    const elapsed = Math.max(0, time - TIMING.escapeStart - this.phase[n] * TIMING.escapeStagger);
+    const trips = elapsed / lerp(ESCAPE_SECONDS[0], ESCAPE_SECONDS[1], seed);
+    const along = trips % 1;
+    const far = along * this.roam[n];
+    const sway = Math.sin(time * 0.5 + seed * 40) * this.atlas.cellWidth * along;
+    this.restX += this.dirX[n] * far - this.dirY[n] * sway;
+    this.restY += this.dirY[n] * far + this.dirX[n] * sway;
+    // Acaban como el ruido de fondo: más tenues, y se apagan antes de volver al borde.
+    const back = trips < 1 ? 1 : smoothstep(0, 0.06, along);
+    this.restAlpha = back * (1 - smoothstep(0.7, 1, along)) * lerp(1, DEPTH_ALPHA_WIDE[1], along);
+    this.restGlyph =
+      far < this.atlas.cellHeight ? glyphFor(this.luminance[n], this.angle[n], this.coherence[n]) : EMPTY;
+    if (this.restGlyph === EMPTY) this.restGlyph = this.ambientGlyph(n, time);
   }
 
   /** Manda a dibujar los `filled` valores que ya están en la lista. */
@@ -875,7 +947,10 @@ export class Convergence {
     return 1 - quiet;
   }
 
-  /** Averages the covered image over each cell; the browser does the filtering. */
+  /**
+   * Averages the image over each cell; the browser does the filtering. Fuera del cuadro no
+   * hay luz, y el color del borde se va al blanco: es el que toman los que se escapan.
+   */
   private sampleCells() {
     const { cols, rows, cover, field } = this;
     const { cellWidth, cellHeight } = this.atlas;
@@ -898,8 +973,12 @@ export class Convergence {
 
     const pixels = context.getImageData(0, 0, cols, rows);
     const { data } = pixels;
-    const luminance = new Float32Array(cols * rows);
+    const luminance = new Float32Array(cols * rows).fill(NaN);
+    const { left, top, right, bottom } = this.frame;
     for (let i = 0; i < luminance.length; i++) {
+      const col = i % cols;
+      const row = (i / cols) | 0;
+      if (col < left || col >= right || row < top || row >= bottom) continue;
       const p = i * 4;
       luminance[i] = (0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2]) / 255;
       // Lift the palette so coloured glyphs keep their weight on pure black.
@@ -908,6 +987,18 @@ export class Convergence {
       data[p] = data[p] * gain;
       data[p + 1] = data[p + 1] * gain;
       data[p + 2] = data[p + 2] * gain;
+    }
+    for (let i = 0; i < luminance.length; i++) {
+      if (!Number.isNaN(luminance[i])) continue;
+      const col = i % cols;
+      const row = (i / cols) | 0;
+      const edgeCol = clamp(col, left, right - 1);
+      const edgeRow = clamp(row, top, bottom - 1);
+      const away = Math.hypot((col - edgeCol) * cellWidth, (row - edgeRow) * cellHeight);
+      const pale = smoothstep(0, ESCAPE_COLOR * cellHeight, away);
+      const edge = (edgeRow * cols + edgeCol) * 4;
+      for (let c = 0; c < 3; c++) data[i * 4 + c] = lerp(data[edge + c], 255, pale);
+      data[i * 4 + 3] = 255;
     }
     context.putImageData(pixels, 0, 0);
 
@@ -933,6 +1024,7 @@ export class Convergence {
     this.luminance = new Float32Array(capacity);
     this.angle = new Float32Array(capacity);
     this.coherence = new Float32Array(capacity);
+    this.roam = new Float32Array(capacity);
 
     const step = cellWidth * 1.4;
     const wavelength = cellWidth * 5;
@@ -941,6 +1033,7 @@ export class Convergence {
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const lum = cells[row * cols + col];
+        if (Number.isNaN(lum) || random() < this.frayed(col, row)) continue;
         const hx = this.gridX + (col + 0.5) * cellWidth;
         const hy = this.gridY + (row + 0.5) * cellHeight;
         const fieldIndex = this.fieldIndex(hx, hy);
@@ -971,7 +1064,58 @@ export class Convergence {
       }
     }
 
-    this.count = n;
+    this.escaping = n;
+    this.count = this.release(n, cells, step, random);
+  }
+
+  /** Con qué probabilidad falta una celda del cuadro: solo en los bordes que dan al negro. */
+  private frayed(col: number, row: number) {
+    const { left, top, right, bottom } = this.frame;
+    const depth = Math.min(
+      left > 0 ? col - left : FRAY,
+      right < this.cols ? right - 1 - col : FRAY,
+      top > 0 ? row - top : FRAY,
+      bottom < this.rows ? bottom - 1 - row : FRAY,
+    );
+    return depth < FRAY ? FRAY_SHARE * (1 - depth / FRAY) : 0;
+  }
+
+  /** Reparte por el borde del cuadro, desde el carácter `n`, los que se escapan al negro. */
+  private release(n: number, cells: Float32Array, step: number, random: () => number) {
+    const { cellWidth, cellHeight } = this.atlas;
+    const { left, top, right, bottom } = this.frame;
+    const sides = [
+      { x: -1, y: 0, from: left, to: left, start: top, end: bottom, room: left * cellWidth },
+      { x: 1, y: 0, from: right - 1, to: right - 1, start: top, end: bottom, room: (this.cols - right) * cellWidth },
+      { x: 0, y: -1, from: left, to: right, start: top, end: top, room: top * cellHeight },
+      { x: 0, y: 1, from: left, to: right, start: bottom - 1, end: bottom - 1, room: (this.rows - bottom) * cellHeight },
+    ];
+    for (const { x, y, from, to, start, end, room } of sides) {
+      if (room < cellHeight * 2) continue;
+      const edge = Math.max((to - from) * cellWidth, (end - start) * cellHeight);
+      const amount = Math.round(((edge * room) / (cellWidth * cellHeight)) * ESCAPE_DENSITY);
+      for (let k = 0; k < amount && n < this.homeX.length; k++, n++) {
+        const col = Math.floor(lerp(from, to, random()));
+        const row = Math.floor(lerp(start, end, random()));
+        this.homeX[n] = this.gridX + (col + 0.5) * cellWidth;
+        this.homeY[n] = this.gridY + (row + 0.5) * cellHeight;
+        const field = this.fieldIndex(this.homeX[n], this.homeY[n]);
+        this.angle[n] = this.field.angle[field];
+        this.coherence[n] = this.field.coherence[field];
+        this.luminance[n] = cells[row * this.cols + col];
+        // Hacia fuera, cada uno algo desviado.
+        const turn = Math.atan2(y, x) + (random() - 0.5) * 0.9;
+        this.dirX[n] = Math.cos(turn);
+        this.dirY[n] = Math.sin(turn);
+        this.phase[n] = random();
+        this.roam[n] = room * lerp(0.3, 1.1, random());
+        this.appear[n] = TIMING.revealStart + (Math.log1p(random() * Math.expm1(GROWTH)) / GROWTH) * TIMING.reveal;
+        this.departure[n] = Math.max(this.appear[n] + 0.2, TIMING.departure + random() * TIMING.stagger);
+        this.noise[n] = random();
+        this.trace(n, this.homeX[n], this.homeY[n], step, random);
+      }
+    }
+    return n;
   }
 
   /** Walks the stroke field backwards from home to build the journey. */
@@ -1218,8 +1362,8 @@ export class Convergence {
 
   /** Deja en `atX`/`atY` el punto del viaje de la pintura al logo. */
   private logoPositionAt(n: number, progress: number) {
-    const startX = this.homeX[n];
-    const startY = this.homeY[n];
+    const startX = this.restX;
+    const startY = this.restY;
     const endX = this.logoX[n];
     const endY = this.logoY[n];
     const distance = Math.sqrt((endX - startX) ** 2 + (endY - startY) ** 2);
@@ -1311,7 +1455,7 @@ function inside(box: Formation["box"], x: number, y: number, margin: number) {
  * shadows: on pure black, dark blues need denser glyphs to stay visible.
  */
 function normalize(values: Float32Array) {
-  const sorted = Float32Array.from(values).sort();
+  const sorted = values.filter((value) => !Number.isNaN(value)).sort();
   const low = sorted[Math.floor(sorted.length * 0.02)];
   const high = sorted[Math.floor(sorted.length * 0.98)];
   const range = Math.max(high - low, 1e-3);

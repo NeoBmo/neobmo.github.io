@@ -56,7 +56,7 @@ Abre `http://localhost:4321`.
 | `npm run build` | Revisa los tipos y genera el sitio en `dist/` |
 | `npm run preview` | Sirve lo que generó `build` |
 | `npm run check` | Solo la revisión de tipos |
-| `npm run prepare:painting <imagen>` | Prepara la pintura en horizontal y en vertical para teléfonos |
+| `npm run prepare:painting <imagen>` | Prepara la pintura completa y la composición para teléfonos |
 | `npm run prepare:share` | Regenera la imagen que se ve al compartir el enlace |
 
 No hay tests automáticos. Cada cambio se comprueba con `npm run build` y en un navegador real:
