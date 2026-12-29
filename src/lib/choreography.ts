@@ -1,7 +1,8 @@
 /**
- * Segundos de la intro, que corre sola y abre la página a los 7: el caos forma
- * la pintura (0–1,5), se contempla (hasta 5,5), se disuelve en el logo (5,5–6,2)
- * y el logo se deshace en el ruido (6,3–7) mientras la terminal empieza a escribir.
+ * Segundos de la intro, que corre sola: el caos forma la pintura (0–1,5), se
+ * contempla (hasta 5,5), se disuelve en el logo (5,5–6,2) y el logo se deshace en
+ * el ruido (6,3–7) mientras la terminal empieza a escribir. La página se abre
+ * cuando su primera toma se ha podido leer (`firstTakeRead`).
  */
 export const DISSOLVE_START = 5.5;
 export const DISSOLVE_DURATION = 0.7;

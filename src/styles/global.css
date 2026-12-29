@@ -18,6 +18,8 @@ html {
   color-scheme: dark;
   background: var(--color-void);
   -webkit-text-size-adjust: 100%;
+  /* Al tocar responde el propio control (`:active`), no el recuadro del navegador. */
+  -webkit-tap-highlight-color: transparent;
   /* Sin barra, el visitante no sabe cuánto falta por descubrir. */
   scrollbar-width: none;
 }
@@ -45,6 +47,12 @@ body {
 a {
   color: inherit;
   text-underline-offset: 0.2em;
+}
+
+/* Al pulsar se invierte, como lo seleccionado en una terminal. */
+:is(a, button):active {
+  color: var(--color-void);
+  background: var(--color-signal);
 }
 
 /* Columna de lectura: márgenes en móvil y un ancho cómodo en pantallas grandes. */

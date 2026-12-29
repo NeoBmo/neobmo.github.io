@@ -13,7 +13,7 @@ interface Props {
 }
 
 const {
-  title = "Luis Rodríguez · NeoBmo — Desarrollador web",
+  title = "NeoBmo",
   description = "Convierto ideas y procesos manuales en herramientas web simples, que la gente entiende y usa.",
   noindex = false,
 } = Astro.props;
@@ -47,10 +47,7 @@ const shareUrl = new URL(share.src, Astro.site);
     <meta property="og:image:type" content={`image/${share.format}`} />
     <meta property="og:image:width" content={String(share.width)} />
     <meta property="og:image:height" content={String(share.height)} />
-    <meta
-      property="og:image:alt"
-      content="Logo de NeoBmo junto a La noche estrellada dibujada con caracteres de terminal"
-    />
+    <meta property="og:image:alt" content="Logo de NeoBmo junto a La noche estrellada dibujada con caracteres de terminal" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />

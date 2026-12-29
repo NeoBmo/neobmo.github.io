@@ -27,7 +27,7 @@ import {
   WAVE_DURATION_MS,
   WAVE_REACH,
 } from "../lib/choreography";
-import { keystrokes, typedAt } from "../lib/greeting";
+import { firstTakeRead, keystrokes, typedAt } from "../lib/greeting";
 import { SYMBOLS, SYMBOL_PARTS, type SymbolName } from "../lib/symbols";
 
 const FONT_FAMILY = '"JetBrains Mono", monospace';
@@ -144,8 +144,9 @@ export async function mountHero() {
   const strokes = keystrokes(takes);
   const greetingAt = LOGO_AT + GREETING_DELAY;
   const releaseAt = LOGO_AT + LOGO_HOLD;
-  // La página se abre cuando el logo se ha deshecho; la terminal acaba después.
-  const introEnd = releaseAt + RELEASE_DURATION;
+  // La página se abre con el logo deshecho y la primera toma leída: la vista no baja
+  // mientras «NeoBmo» está en pantalla. La terminal acaba después.
+  const introEnd = Math.max(releaseAt + RELEASE_DURATION, greetingAt + firstTakeRead(strokes, takes));
   const typedBy = greetingAt + (strokes.at(-1)?.at ?? 0);
   // Después, la vista baja sola de la pintura a «Sobre mí». La pintura se queda
   // arriba, en su propia parada: subir la vuelve a formar.
@@ -169,6 +170,8 @@ export async function mountHero() {
     return { art: SYMBOLS[name] ?? [], parts: SYMBOL_PARTS[name] };
   });
   let scenery = 0;
+  // La columna de texto junto a la que se dibuja: es la misma en todas las escenas.
+  const column = document.querySelector<HTMLElement>(".scene[data-symbol] .scene__body");
   // El texto de cada escena: donde está, el ruido de fondo se apaga.
   const texts = [...document.querySelectorAll<HTMLElement>(".scene")];
   const range = document.createRange();
@@ -244,6 +247,7 @@ export async function mountHero() {
       isPortrait ? PORTRAIT_MAX_PIXEL_RATIO : MAX_PIXEL_RATIO,
       maxPixelRatio,
     );
+    const textEdge = column?.getBoundingClientRect().right;
     const key = `${width}x${height}@${pixelRatio}/${quality}`;
     if (key === laidOut) return;
 
@@ -259,7 +263,7 @@ export async function mountHero() {
     if (run !== layoutRun) return;
     laidOut = key;
 
-    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, symbols, isPortrait);
+    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, symbols, isPortrait, textEdge);
     // Con otro tamaño de pantalla el texto cambia de sitio: se vuelve a medir.
     place();
     calm();

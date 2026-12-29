@@ -88,8 +88,15 @@ const stops = [
     opacity: 0;
   }
 
-  a:focus-visible::after {
+  a:focus-visible::after,
+  a:active::after {
     opacity: 1;
+  }
+
+  /* Al tocarlo se enciende y dice a dónde lleva, sin recuadro alrededor del punto. */
+  .waypoints a:active {
+    color: var(--color-signal);
+    background: none;
   }
 
   @media (hover: hover) {

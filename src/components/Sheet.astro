@@ -265,6 +265,11 @@ const FILLED = "┃\n".repeat(200);
     color: var(--color-signal);
   }
 
+  .sheet__bar button:active {
+    color: var(--color-void);
+    background: var(--color-signal);
+  }
+
   /* El marco son caracteres, como todo lo demás: filas y columnas recortadas. */
   .sheet__frame {
     position: absolute;
