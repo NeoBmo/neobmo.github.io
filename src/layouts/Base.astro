@@ -58,3 +58,11 @@ const shareUrl = new URL(share.src, Astro.site);
     <slot />
   </body>
 </html>
+
+<script>
+  import { mountOffline } from "../scripts/offline";
+
+  // En desarrollo los archivos cambian sin cambiar de nombre: guardarlos confundiría.
+  // Al terminar de cargar, para no competir con la portada.
+  if (import.meta.env.PROD) addEventListener("load", () => mountOffline(import.meta.env.BASE_URL));
+</script>
