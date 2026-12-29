@@ -6,6 +6,7 @@ import { clamp, easeInOutCubic, lerp, smoothstep } from "../lib/ascii/math";
 import {
   AMBIENT_FRAME_MS,
   ARRIVAL_DURATION,
+  CALM_REST_MS,
   DISSOLVE_DURATION,
   DISSOLVE_START,
   FINALE_HOLD,
@@ -25,60 +26,22 @@ import {
   STAGE_RESPONSE,
   SWAY_FULL,
   SWAY_RESPONSE,
+  TILT_FRAME_MS,
 } from "../lib/choreography";
+import { firstLevel, levelNamed, LEVELS, rememberedLevel, rememberLevel } from "../lib/levels";
+import { Pace } from "../lib/pace";
 import { firstTakeRead, keystrokes, typedAt } from "../lib/greeting";
 import { SYMBOLS, SYMBOL_PARTS, type SymbolName } from "../lib/symbols";
+import type { Vitals } from "./demo";
+import { mountTilt } from "./tilt";
 
 const FONT_FAMILY = '"JetBrains Mono", monospace';
 /** Los teléfonos reciben menos píxeles: su pantalla ya es densa. */
 const MAX_PIXEL_RATIO = 2;
 const PORTRAIT_MAX_PIXEL_RATIO = 1.5;
-/**
- * Niveles de calidad. Si el equipo no llega, cada nivel agranda los caracteres
- * (menos que mover) y reduce los píxeles; la figura y la coreografía no cambian.
- */
-const QUALITY = [
-  { glyphScale: 1, maxPixelRatio: Infinity },
-  { glyphScale: 1.2, maxPixelRatio: 1.25 },
-  { glyphScale: 1.45, maxPixelRatio: 1 },
-];
-/**
- * El equipo «no llega» si, con todos los caracteres en pantalla, los fotogramas
- * duran de media más que esto y bastante más que al empezar la intro, cuando
- * casi no hay nada que dibujar. Comparar con el principio evita castigar a quien
- * tiene la pantalla limitada a 30 fps por el ahorro de batería.
- */
-const SLOW_FRAME_MS = 1000 / 50;
-const SLOW_RATIO = 1.3;
 /** Segundos de intro: hasta aquí se toma la referencia y desde aquí se mide. */
 const BASELINE_UNTIL = 0.5;
 const MEASURE_FROM = 1.4;
-/** Fotogramas por ventana de medida, y los mínimos para fiarse de la referencia. */
-const QUALITY_WINDOW = 30;
-const BASELINE_FRAMES = 5;
-/** Un parón largo (cambio de pestaña) no cuenta entero como lentitud. */
-const LONGEST_FRAME_MS = 200;
-/** Una ventana lenta puede ser casualidad (fuentes cargando); dos seguidas, no. */
-const SLOW_WINDOWS = 2;
-const QUALITY_KEY = "backdrop-quality";
-
-/** El nivel se recuerda por navegador: la siguiente visita no vuelve a medir desde arriba. */
-function storedQuality() {
-  try {
-    const level = Number(localStorage.getItem(QUALITY_KEY));
-    return Number.isInteger(level) ? clamp(level, 0, QUALITY.length - 1) : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function storeQuality(level: number) {
-  try {
-    localStorage.setItem(QUALITY_KEY, String(level));
-  } catch {
-    // Sin almacenamiento (modo privado), cada visita vuelve a medir.
-  }
-}
 
 /** Teclas y gestos que, durante la intro, la aceleran. */
 const HURRY_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
@@ -213,23 +176,44 @@ export async function mountHero() {
   let leanTargetY = 0;
   let drawnLeanX = 0;
   let drawnLeanY = 0;
+  // La mano nunca está quieta del todo: con el teléfono inclinándose se dibuja menos.
+  let tilting = false;
   let lastScrollY = 0;
   let drawnStirred = false;
   // Hasta que el lienzo tiene tamaño no hay nada que dibujar.
   let ready = false;
   let laidOut = "";
   let layoutRun = 0;
-  let quality = storedQuality();
-  const baseline: number[] = [];
-  let frameTime = 0;
-  let frameCount = 0;
-  let slowWindows = 0;
+  // `?demo` enseña el pulso del lienzo; `?demo=calma` fija además el nivel.
+  const demo = new URLSearchParams(location.search).get("demo");
+  const forced = levelNamed(demo);
+  let level =
+    forced ??
+    rememberedLevel(Date.now()) ??
+    firstLevel({
+      touch: matchMedia("(pointer: coarse)").matches,
+      accelerated: scene.accelerated,
+      cores: navigator.hardwareConcurrency ?? 0,
+    });
+  const pace = new Pace();
+  // Un nivel nuevo que espera al reposo para notarse menos.
+  let relayout = false;
+  let lastBusy = 0;
+  const vitals: Vitals = { level: LEVELS[level].name, glyphs: 0, draws: 0, cost: 0 };
 
   const logo = new Image();
   logo.src = logoUrl;
 
   // Reduced motion siempre muestra la pintura fija, sin importar dónde iba la coreografía.
   const draw = (seconds = 0) => {
+    const started = performance.now();
+    paint(seconds);
+    vitals.cost = performance.now() - started;
+    vitals.glyphs = scene.drawn;
+    vitals.draws++;
+  };
+
+  const paint = (seconds: number) => {
     drawnPosition = position;
     drawnVeil = veil;
     drawnShown = shown;
@@ -256,7 +240,7 @@ export async function mountHero() {
 
     // Todo se lee antes de esperar: tras la descarga la pantalla puede haber cambiado.
     const isPortrait = portrait.matches;
-    const { glyphScale, maxPixelRatio } = QUALITY[quality];
+    const { glyphScale, maxPixelRatio, noise } = LEVELS[level];
     const pixelRatio = Math.min(
       window.devicePixelRatio || 1,
       isPortrait ? PORTRAIT_MAX_PIXEL_RATIO : MAX_PIXEL_RATIO,
@@ -265,7 +249,7 @@ export async function mountHero() {
     // Los estilos del lienzo la dan en píxeles: es la altura con las barras a la vista.
     const safeHeight = parseFloat(getComputedStyle(canvas).minHeight) || height;
     const textEdge = column?.getBoundingClientRect().right;
-    const key = `${width}x${height}/${safeHeight}@${pixelRatio}/${quality}`;
+    const key = `${width}x${height}/${safeHeight}@${pixelRatio}/${level}`;
     if (key === laidOut) return;
 
     const run = ++layoutRun;
@@ -280,7 +264,8 @@ export async function mountHero() {
     if (run !== layoutRun) return;
     laidOut = key;
 
-    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, symbols, isPortrait, textEdge, safeHeight);
+    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, symbols, isPortrait, textEdge, safeHeight, noise);
+    vitals.level = LEVELS[level].name;
     // Con otro tamaño de pantalla el texto cambia de sitio: se vuelve a medir.
     place();
     calm();
@@ -382,19 +367,21 @@ export async function mountHero() {
 
     // Mientras el visitante lo altera, o justo después, hay que redibujar aunque
     // la figura no haya cambiado.
-    const unchanged =
+    const still =
       position === drawnPosition &&
       veil === drawnVeil &&
       shown === drawnShown &&
       loose === drawnLoose &&
-      leanX === drawnLeanX &&
-      leanY === drawnLeanY;
-    if (unchanged && !stirred && !drawnStirred) {
+      !stirred &&
+      !drawnStirred;
+    const upright = leanX === drawnLeanX && leanY === drawnLeanY;
+    if (still && !upright && tilting && now - lastDraw < TILT_FRAME_MS) return pace.idle(interval);
+    if (still && upright) {
       if (position >= 1) {
         // Figura quieta y en su destino: solo quedan el ruido de fondo o la respiración
-        // de la pintura, que se dibujan despacio. Si la ventana de lectura lo tapa casi entero, se detiene. El primer
-        // fotograma tras reanudar no mide tiempo: se espera al siguiente para que el
-        // gesto que lo despertó llegue a notarse.
+        // de la pintura, que se dibujan despacio. Si la ventana de lectura lo tapa casi
+        // entero, se detiene. El primer fotograma tras reanudar no mide tiempo: se espera
+        // al siguiente para que el gesto que lo despertó llegue a notarse.
         const settled =
           !introRunning &&
           position === target &&
@@ -405,37 +392,29 @@ export async function mountHero() {
           !stirring;
         const covered = sheet !== null && sheet.offsetWidth >= window.innerWidth * SHEET_FULL;
         if (settled && covered) return pause();
-        if (now - lastDraw < AMBIENT_FRAME_MS) return;
+        if (settled && relayout) {
+          relayout = false;
+          return void layout();
+        }
+        if (settled && LEVELS[level].rests && now - lastBusy > CALM_REST_MS) return pause();
+        if (now - lastDraw < AMBIENT_FRAME_MS) return pace.idle(interval);
       }
-    }
+    } else lastBusy = now;
 
     draw((now - lastDraw) / 1000);
     lastDraw = now;
-    // Solo se mide durante la intro, que es cuando viajan todos los caracteres, y
-    // nunca en el último nivel, donde ya no hay nada que decidir.
-    if (introRunning && interval > 0 && quality < QUALITY.length - 1) measure(interval);
+    if (forced !== undefined || level === 0 || interval <= 0) return;
+    // En la intro, la referencia es el principio, cuando casi no hay nada que dibujar.
+    if (elapsed < BASELINE_UNTIL) pace.idle(interval);
+    else if (elapsed >= MEASURE_FROM && pace.busy(interval)) lower();
   };
 
-  // Se mide el tiempo entre fotogramas: el dibujo lo hace la tarjeta gráfica
-  // después de que el código termina, así que cronometrar el código no dice nada.
-  const measure = (interval: number) => {
-    if (elapsed < BASELINE_UNTIL) baseline.push(interval);
-    if (elapsed < MEASURE_FROM || baseline.length < BASELINE_FRAMES) return;
-    frameTime += Math.min(interval, LONGEST_FRAME_MS);
-    if (++frameCount < QUALITY_WINDOW) return;
-    const average = frameTime / frameCount;
-    frameTime = 0;
-    frameCount = 0;
-    // La mediana ignora los tirones sueltos del arranque.
-    const usual = [...baseline].sort((a, b) => a - b)[baseline.length >> 1];
-    slowWindows = average > Math.max(SLOW_FRAME_MS, usual * SLOW_RATIO) ? slowWindows + 1 : 0;
-    if (slowWindows < SLOW_WINDOWS) return;
-    // El equipo no llega: se baja un nivel y no se vuelve a subir, porque probar
-    // de nuevo el nivel caro sería repetir el tirón.
-    slowWindows = 0;
-    quality++;
-    storeQuality(quality);
-    layout();
+  /** El equipo no llega: baja un nivel. En plena visita espera al reposo, para que el salto no se vea. */
+  const lower = () => {
+    level--;
+    rememberLevel(level, Date.now());
+    if (elapsed < introEnd) layout();
+    else relayout = true;
   };
 
   const play = () => {
@@ -670,6 +649,16 @@ export async function mountHero() {
     if (ready) draw();
     play();
   });
+
+  if (!reducedMotion.matches) {
+    mountTilt(document.querySelector<HTMLElement>("[data-tilt]"), (x, y) => {
+      if (level === 0) return;
+      tilting = true;
+      leanTargetX = x;
+      leanTargetY = y;
+    });
+  }
+  if (demo !== null) import("./demo").then(({ mountDemo }) => mountDemo(vitals));
 
   await Promise.all([document.fonts.load(`600 12px ${FONT_FAMILY}`), logo.decode().catch(() => {})]);
   await layout();

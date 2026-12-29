@@ -30,6 +30,10 @@ export const STAGE_RESPONSE = 8;
 export const POINTER_HOLD_MS = 180;
 /** Qué tan rápido crece y se apaga la atracción del puntero, por segundo. */
 export const POINTER_RESPONSE = 12;
+/** Con el teléfono en la mano, la inclinación nunca para: se dibuja a este ritmo. */
+export const TILT_FRAME_MS = 1000 / 30;
+/** En el nivel más bajo, sin nadie que lo toque, el lienzo se detiene tras este rato. */
+export const CALM_REST_MS = 20000;
 /** Qué tan rápido siguen las capas al ratón, por segundo. */
 export const LEAN_RESPONSE = 4;
 /** Pantallas por segundo de scroll que dan el arrastre máximo. */
