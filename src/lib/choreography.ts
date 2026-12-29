@@ -23,7 +23,17 @@ export const ARRIVAL_DURATION = 1.2;
 export const MAX_RATE = 8;
 /** Qué tan rápido el ritmo alcanza su objetivo, por segundo. */
 export const RATE_RESPONSE = 2.5;
-/** Qué tan rápido los caracteres alcanzan al scroll, por segundo. */
+/** Segundos que tarda una figura en convertirse en otra, se llegue como se llegue. */
+export const FORM_SECONDS = 1.5;
+/** Segundos que tarda la pintura en volver a formarse, y en deshacerse al irse. */
+export const GALLERY_SECONDS = 1.4;
+export const GALLERY_EXIT_SECONDS = 0.7;
+/** Parte de la pintura que debe verse para formarla, y con la que ya empieza a deshacerse. */
+export const GALLERY_ENTER = 0.5;
+export const GALLERY_EXIT = 0.85;
+/** Lo que hay que recorrer para que cuente como cambio de sentido y no como un rebote. */
+export const GALLERY_TURN = 0.05;
+/** Qué tan rápido el lienzo cambia de brillo y suelta una figura, por segundo. */
 export const STAGE_RESPONSE = 8;
 
 /** Milisegundos que el puntero sigue atrayendo después de su último movimiento. */
@@ -46,12 +56,6 @@ export const SWAY_RESPONSE = 7;
  * mano cerraría el hueco nada más abrirse.
  */
 export const REPEL_HOLD_MS = 700;
-
-/**
- * Parte del recorrido entre dos proyectos en la que el símbolo se queda quieto, a
- * cada lado: así se sostiene mientras el proyecto está en pantalla.
- */
-export const SCENE_HOLD = 0.25;
 
 /**
  * Parte de la última pantalla que el lienzo espera antes de empezar a armar el

@@ -10,6 +10,12 @@ import {
   DISSOLVE_DURATION,
   DISSOLVE_START,
   FINALE_HOLD,
+  FORM_SECONDS,
+  GALLERY_ENTER,
+  GALLERY_EXIT,
+  GALLERY_EXIT_SECONDS,
+  GALLERY_SECONDS,
+  GALLERY_TURN,
   GREETING_DELAY,
   HORIZON_ALPHA,
   LEAN_RESPONSE,
@@ -22,16 +28,16 @@ import {
   RATE_RESPONSE,
   RELEASE_DURATION,
   REPEL_HOLD_MS,
-  SCENE_HOLD,
   STAGE_RESPONSE,
   SWAY_FULL,
   SWAY_RESPONSE,
   TILT_FRAME_MS,
 } from "../lib/choreography";
+import { Cast } from "../lib/cast";
 import { firstLevel, levelNamed, LEVELS, rememberedLevel, rememberLevel } from "../lib/levels";
 import { Pace } from "../lib/pace";
 import { firstTakeRead, keystrokes, typedAt } from "../lib/greeting";
-import { SYMBOLS, SYMBOL_PARTS, type SymbolName } from "../lib/symbols";
+import { SYMBOLS, SYMBOL_PARTS, SYMBOL_TRACES, type SymbolName } from "../lib/symbols";
 import type { Vitals } from "./demo";
 import { mountTilt } from "./tilt";
 
@@ -42,6 +48,10 @@ const PORTRAIT_MAX_PIXEL_RATIO = 1.5;
 /** Segundos de intro: hasta aquí se toma la referencia y desde aquí se mide. */
 const BASELINE_UNTIL = 0.5;
 const MEASURE_FROM = 1.4;
+
+/** Las figuras del lienzo, en orden: el logo, nada más que ruido y una por escena. */
+const ONLY_NOISE = 1;
+const FIRST_SYMBOL = 2;
 
 /** Teclas y gestos que, durante la intro, la aceleran. */
 const HURRY_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
@@ -119,8 +129,11 @@ export async function mountHero() {
   const arrivalEnd = introEnd + ARRIVAL_DURATION;
   let arrivalTop = 0;
   let introShift = 0;
-  // De 0 a 1: cuánto se ve la parada de la pintura, y cuánto está formada.
+  // De 0 a 1: cuánto se ve la parada de la pintura, y cuánto está formada. Se forma o se
+  // deshace (`painted`) con su propio reloj, según hacia dónde va el visitante.
   let gallery = 0;
+  let painted = false;
+  let farthest = 0;
   let shown = 0;
   let drawnShown = -1;
   let typed = false;
@@ -131,9 +144,13 @@ export async function mountHero() {
   const scenes = [...document.querySelectorAll<HTMLElement>("[data-symbol]")];
   const symbols = scenes.map((scene) => {
     const name = scene.dataset.symbol as SymbolName;
-    return { art: SYMBOLS[name] ?? [], parts: SYMBOL_PARTS[name] };
+    return { art: SYMBOLS[name] ?? [], parts: SYMBOL_PARTS[name], trace: SYMBOL_TRACES[name] };
   });
-  let scenery = 0;
+  // Tras la intro el scroll solo elige la figura; el cambio corre con su propio reloj.
+  const cast = new Cast(ONLY_NOISE, FORM_SECONDS);
+  const lastFigure = FIRST_SYMBOL + scenes.length;
+  let figure = ONLY_NOISE;
+  let drawnMix = 1;
   // La columna de texto junto a la que se dibuja: es la misma en todas las escenas.
   const column = document.querySelector<HTMLElement>(".scene[data-symbol] .scene__body");
   // El texto de cada escena: donde está, el ruido de fondo se apaga.
@@ -146,12 +163,10 @@ export async function mountHero() {
   let sheet: HTMLElement | null = null;
   let loose = 0;
   let drawnLoose = 0;
-  // El final de la página: de 0 a 1 mientras entra, el lienzo arma el logo del cierre.
+  // El final de la página: el lienzo arma el logo del cierre.
   const ending = document.querySelector<HTMLElement>("[data-finale]");
   const leaving = ending?.previousElementSibling;
-  let finale = 0;
-  // Un solo número recorre toda la obra: 0–1 pintura → logo, 1–2 el logo se
-  // deshace en ruido, y de ahí en adelante un símbolo por escena.
+  // Un solo número recorre la intro: 0–1 pintura → logo, 1–2 el logo se deshace en ruido.
   let position = 0;
   let drawnPosition = -1;
   // El velo atenúa el lienzo cuando hay texto encima: desde que el logo se deshace.
@@ -217,6 +232,7 @@ export async function mountHero() {
     drawnPosition = position;
     drawnVeil = veil;
     drawnShown = shown;
+    drawnMix = cast.mix;
     drawnLoose = loose;
     drawnLeanX = leanX;
     drawnLeanY = leanY;
@@ -229,7 +245,8 @@ export async function mountHero() {
     scene.lean(leanX, leanY);
     // Desde el logo mandan las figuras, con el ruido de fondo alrededor.
     if (position >= 1 && shown > 0) scene.renderGallery(elapsed, shown);
-    else if (position >= 1) scene.renderFormation(position - 1, elapsed);
+    else if (position >= 2) scene.renderFormation(cast.from, cast.to, cast.mix, elapsed);
+    else if (position >= 1) scene.renderFormation(0, ONLY_NOISE, position - 1, elapsed);
     else scene.render(elapsed, false, position);
   };
 
@@ -319,23 +336,10 @@ export async function mountHero() {
 
     const dissolve = clamp((elapsed - DISSOLVE_START) / DISSOLVE_DURATION);
     const release = clamp((elapsed - releaseAt) / RELEASE_DURATION);
-    // Tras la intro manda el scroll: un símbolo por escena y, al final, el logo
-    // del cierre. La pintura no vuelve: es solo del principio.
-    const journey = release + (introRunning ? 0 : scenery + finale);
-    const target = dissolve + journey;
+    position = dissolve + release;
     // En la parada de la pintura no hay texto encima: se ve con todo su brillo.
-    const veilTarget = release * (1 - finale) * (1 - gallery);
-    // La pintura solo vuelve desde el ruido: si aún queda un símbolo por deshacer,
-    // espera a que se deshaga.
-    const shownTarget = position <= 2.001 ? gallery : 0;
-    shown += (shownTarget - shown) * Math.min(delta * STAGE_RESPONSE, 1);
-    if (Math.abs(shownTarget - shown) < 0.001) shown = shownTarget;
-
-    // La intro va exacta al reloj; después los caracteres persiguen al scroll,
-    // así que incluso un salto brusco, en cualquier sentido, viaja suave.
-    if (introRunning) position = target;
-    else position += (target - position) * Math.min(delta * STAGE_RESPONSE, 1);
-    if (Math.abs(target - position) < 0.001) position = target;
+    const veilTarget = release * (figure === lastFigure ? 0 : 1) * (1 - gallery);
+    if (!introRunning) perform(delta);
     veil += (veilTarget - veil) * Math.min(delta * STAGE_RESPONSE, 1);
     if (Math.abs(veilTarget - veil) < 0.001) veil = veilTarget;
 
@@ -371,6 +375,7 @@ export async function mountHero() {
       position === drawnPosition &&
       veil === drawnVeil &&
       shown === drawnShown &&
+      cast.mix === drawnMix &&
       loose === drawnLoose &&
       !stirred &&
       !drawnStirred;
@@ -384,9 +389,9 @@ export async function mountHero() {
         // al siguiente para que el gesto que lo despertó llegue a notarse.
         const settled =
           !introRunning &&
-          position === target &&
           veil === veilTarget &&
-          shown === shownTarget &&
+          !cast.moving &&
+          shown === (painted ? 1 : 0) &&
           loose === looseTarget &&
           delta > 0 &&
           !stirring;
@@ -408,6 +413,21 @@ export async function mountHero() {
     // En la intro, la referencia es el principio, cuando casi no hay nada que dibujar.
     if (elapsed < BASELINE_UNTIL) pace.idle(interval);
     else if (elapsed >= MEASURE_FROM && pace.busy(interval)) lower();
+  };
+
+  /** Avanza el cambio de escena: la pintura si es su parada y, si no, la figura que toque. */
+  const perform = (seconds: number) => {
+    if (painted && shown === 0 && (cast.moving || cast.current !== ONLY_NOISE)) {
+      // La pintura se forma desde donde estén los caracteres, sin esperar al ruido.
+      cast.place(ONLY_NOISE);
+      scene.carryOver();
+    }
+    shown = painted
+      ? Math.min(shown + seconds / GALLERY_SECONDS, 1)
+      : Math.max(shown - seconds / GALLERY_EXIT_SECONDS, 0);
+    if (shown > 0) return;
+    if (cast.aim(figure)) scene.carryOver();
+    cast.advance(seconds);
   };
 
   /** El equipo no llega: baja un nivel. En plena visita espera al reposo, para que el salto no se vea. */
@@ -468,26 +488,20 @@ export async function mountHero() {
     scene.calm(zones, count);
   };
 
-  /**
-   * Qué escena está en pantalla: 0 antes de la primera, 1 con la primera centrada,
-   * 2 con la segunda, etc. Entre dos, el símbolo se sostiene y luego cambia.
-   */
-  const sceneAt = () => {
+  /** Qué figura toca: la de la escena más cercana al centro, o solo ruido antes de la primera. */
+  const figureAt = () => {
     const middle = window.innerHeight / 2;
-    // La primera empieza a formarse cuando está una pantalla por debajo del centro.
+    // La primera se forma cuando está a media pantalla del centro.
     let span = window.innerHeight;
     let above = 0;
     for (let index = 0; index < scenes.length; index++) {
       const rect = scenes[index].getBoundingClientRect();
       const below = rect.top + rect.height / 2 - middle;
       if (index > 0) span = below - above;
-      if (below > 0) {
-        const arrived = span > 0 ? clamp(1 - below / span) : 1;
-        return index + smoothstep(SCENE_HOLD, 1 - SCENE_HOLD, arrived);
-      }
+      if (below > span / 2) return ONLY_NOISE + index;
       above = below;
     }
-    return scenes.length;
+    return ONLY_NOISE + scenes.length;
   };
 
   /** Cambia de tramo de la intro. Al abrirse la página, el texto ya ocupa su sitio. */
@@ -544,13 +558,20 @@ export async function mountHero() {
   let following = 0;
   const follow = () => {
     following = 0;
-    scenery = sceneAt();
     // La parada de la pintura cuenta desde que la vista llegó a «Sobre mí».
     const top = hero?.offsetHeight ?? 0;
     gallery = stage === "open" && top > 0 ? 1 - clamp(window.scrollY / top) : 0;
+    // El punto más lejano en el sentido actual: solo alejarse de él es cambiar de sentido.
+    farthest = painted ? Math.max(farthest, gallery) : Math.min(farthest, gallery);
+    const turned = Math.abs(gallery - farthest) >= GALLERY_TURN;
+    const paint = painted
+      ? gallery > 0 && !(turned && gallery <= GALLERY_EXIT)
+      : gallery === 1 || (turned && gallery >= GALLERY_ENTER);
+    if (paint !== painted) farthest = gallery;
+    painted = paint;
     const screen = window.innerHeight;
     const entered = ending && screen > 0 ? 1 - ending.getBoundingClientRect().top / screen : 0;
-    finale = smoothstep(FINALE_HOLD, 1, entered);
+    figure = entered >= 0.5 ? lastFigure : figureAt();
     // Sin movimiento no hay rebobinado: el texto anterior se queda como está.
     if (leaving instanceof HTMLElement) {
       leaving.style.opacity = reducedMotion.matches

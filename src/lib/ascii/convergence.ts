@@ -56,6 +56,10 @@ const CLOSING_QUIET = [0.34, 0.44] as const;
 const GALLERY_SPREAD = 0.6;
 /** Parte de la disolución que dura el viaje de cada carácter hasta el logo. */
 const LOGO_TRAVEL = 0.6;
+/** Lo mismo al trazar una figura: más corto, para que se vea el orden del trazo. */
+const FORM_TRAVEL = 0.4;
+/** Qué tan rápido se alcanza un cambio que empezó a mitad de otro, por segundo. */
+const CARRY_FADE = 5;
 /** Curvatura del viaje: sale siguiendo su pincelada antes de ir al logo. */
 const LOGO_ARC = 0.25;
 /**
@@ -142,6 +146,8 @@ const PULSE_FADE = 0.25;
 export interface SymbolArt {
   art: readonly string[];
   parts?: readonly (readonly [number, number, number])[];
+  /** Orden del trazo de cada celda; sin él, como se lee. */
+  trace?: (row: number, col: number, rows: number, cols: number, char: string) => number;
 }
 
 /** Una figura hecha de caracteres: el carácter `order[j]` va a la posición `j`. */
@@ -155,6 +161,8 @@ interface Formation {
   scale: number;
   /** Rectángulo que ocupa: izquierda, arriba, derecha y abajo. */
   box: readonly [number, number, number, number];
+  /** Cuándo se traza cada posición: de 0, la primera, a 1. */
+  turn: Float32Array;
   /** Parte a la que pertenece cada posición, desde 1; 0 si a ninguna. */
   part: Uint8Array;
   /** Cuántas partes tiene. */
@@ -270,6 +278,21 @@ export class Convergence {
   private opacity = 1;
   /** Caracteres del último dibujo. */
   drawn = 0;
+  // El relevo: si un cambio empieza a mitad de otro, lo que separa a cada carácter de su
+  // nuevo camino, que se cierra a medida que `carry` baja de 1 a 0.
+  private grabbing = false;
+  private opening = false;
+  private carry = 0;
+  private reach = 0;
+  private sketch = 0;
+  private atAlpha = 0;
+  private lastX = new Float32Array(0);
+  private lastY = new Float32Array(0);
+  private lastAlpha = new Float32Array(0);
+  private lastSeen = new Int32Array(0);
+  private carryX = new Float32Array(0);
+  private carryY = new Float32Array(0);
+  private carryAlpha = new Float32Array(0);
   // Cuánto se ha soltado la figura en el ruido (0–1), sin cambiar de escena.
   private loose = 0;
 
@@ -361,6 +384,8 @@ export class Convergence {
     this.magnet.aim(pointerX, pointerY, force);
     this.sway = sway;
     this.step = seconds;
+    this.carry *= Math.exp(-seconds * CARRY_FADE);
+    if (this.carry < 0.004) this.carry = 0;
   }
 
   /** Expulsa a los caracteres que rodean a (x, y), como un imán al revés. */
@@ -370,7 +395,7 @@ export class Convergence {
 
   /** Queda desorden por reconstruir: hay que seguir dibujando a pleno ritmo. */
   get restless() {
-    return this.magnet.restless;
+    return this.magnet.restless || this.carry > 0;
   }
 
   /** Inclina la escena (-1 a 1 en cada eje): cada capa se corre según su distancia. */
@@ -405,24 +430,24 @@ export class Convergence {
   }
 
   /**
-   * Dibuja el viaje entre formaciones. `stage` 1.5 es la mitad del camino entre
-   * la formación 1 y la 2, así que el scroll puede moverla en ambos sentidos.
+   * Dibuja el viaje de la formación `from` a la `to`; `mix` (0–1) dice por dónde va y
+   * puede ir en ambos sentidos.
    */
-  renderFormation(stage: number, time: number) {
+  renderFormation(from: number, to: number, mix: number, time: number) {
     const { batch, formations, order } = this;
-    const from = clamp(Math.floor(stage), 0, formations.length - 2);
-    const mix = clamp(stage - from);
-    const start = formations[from];
-    const end = formations[from + 1];
+    const last = formations.length - 1;
+    const start = formations[clamp(from, 0, last)];
+    const end = formations[clamp(to, 0, last)];
     let filled = 0;
 
     const flicker = Math.floor(time * 12);
-    const total = Math.max(start.size, end.size, this.alive);
+    const total = Math.max(start.size, end.size, this.alive, this.carry > 0 || this.grabbing ? this.reach : 0);
     const stirred = this.stir();
+    this.follow(Math.max(start.size, end.size, this.alive));
     this.clock = time;
     // Al salir del logo, el ruido aún no está: aparece mientras el logo se deshace.
     this.emerging = from === 0 ? mix : -1;
-    this.closing = from + 1 === formations.length - 1 ? mix : 0;
+    this.closing = to === last ? (from === last ? 1 : mix) : from === last ? 1 - mix : 0;
     this.nearBox = start.box;
     // Una figura suelta tampoco aparta el ruido: su hueco se llena.
     this.nearWeight = (1 - mix) * (1 - this.loose);
@@ -443,8 +468,9 @@ export class Convergence {
 
       if (j < this.alive && inStart !== inEnd) {
         // Entra en la figura desde el ruido, o vuelve a él al salir.
-        const local = easeInOutCubic(clamp((mix - this.logoDelay[n]) / LOGO_TRAVEL));
-        const formed = inStart ? 1 - local : local;
+        const formed = inStart
+          ? 1 - easeInOutCubic(clamp((mix - this.logoDelay[n]) / LOGO_TRAVEL))
+          : drawn(end.turn[j], mix);
         const shape = inStart ? start : end;
         wild = 1 - formed;
         this.ambientAt(n, time);
@@ -465,11 +491,10 @@ export class Convergence {
         x = this.atX;
         y = this.atY;
         alpha = this.depthAlpha() * this.clearAt(x, y) * this.seam * this.presence(n);
-        if (alpha < 0.01) continue;
         glyph = this.ambientGlyph(n, time);
         scale = this.depthScale();
       } else if (inStart && inEnd) {
-        const local = easeInOutCubic(clamp((mix - this.logoDelay[n]) / LOGO_TRAVEL));
+        const local = drawn(end.turn[j], mix);
         x = lerp(start.x[j], end.x[j], local);
         y = lerp(start.y[j], end.y[j], local);
         scale = lerp(start.scale, end.scale, local);
@@ -481,19 +506,26 @@ export class Convergence {
           alpha = this.glow(end, j);
         } else glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
       } else if (inStart) {
-        if (mix > this.fade[n]) continue;
         x = start.x[j];
         y = start.y[j];
         glyph = start.glyph[j];
         scale = start.scale;
-        alpha = this.glow(start, j);
-      } else {
-        if (mix < 1 - this.fade[n]) continue;
+        alpha = mix > this.fade[n] ? 0 : this.glow(start, j);
+      } else if (inEnd) {
         x = end.x[j];
         y = end.y[j];
         glyph = end.glyph[j];
         scale = end.scale;
-        alpha = this.glow(end, j);
+        alpha = drawn(end.turn[j], mix) < 0.5 ? 0 : this.glow(end, j);
+      } else {
+        // Era de una figura que ya no está en juego: se apaga donde se quedó.
+        // Ese sitio ya cuenta con el relevo: sumarlo otra vez lo sacaría de la pantalla.
+        this.carryX[n] = this.carryY[n] = 0;
+        x = this.lastX[n];
+        y = this.lastY[n];
+        glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
+        scale = end.scale;
+        alpha = 0;
       }
 
       if (this.loose > 0 && (inStart || inEnd)) {
@@ -508,8 +540,13 @@ export class Convergence {
           if (free > 0.9) glyph = this.ambientGlyph(n, time);
           else if (free > 0.1) glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
         } else alpha *= 1 - free;
-        if (alpha < 0.01) continue;
       }
+
+      this.carryOn(n, x, y, alpha);
+      x = this.atX;
+      y = this.atY;
+      alpha = this.atAlpha;
+      if (alpha < 0.01) continue;
 
       x += this.shapeLeanX * (1 - wild);
       y += this.shapeLeanY * (1 - wild);
@@ -536,6 +573,43 @@ export class Convergence {
   }
 
   /**
+   * El próximo dibujo no continúa al anterior: cada carácter partirá de donde está y
+   * alcanzará su nuevo camino en un momento, sin salto.
+   */
+  carryOver() {
+    this.grabbing = true;
+  }
+
+  /** Abre un fotograma en el que se apunta dónde queda cada uno de los `size` caracteres. */
+  private follow(size: number) {
+    this.sketch++;
+    if (this.grabbing) this.carry = 1;
+    // Mientras dura el relevo siguen contando los de la figura que se fue.
+    this.reach = this.carry > 0 ? Math.max(this.reach, size) : size;
+    this.opening = this.grabbing;
+    this.grabbing = false;
+  }
+
+  /** Deja en `atX`, `atY` y `atAlpha` al carácter `n`, de camino si hubo un relevo. */
+  private carryOn(n: number, x: number, y: number, alpha: number) {
+    if (this.opening) {
+      const seen = this.lastSeen[n] === this.sketch - 1;
+      this.carryX[n] = seen ? this.lastX[n] - x : 0;
+      this.carryY[n] = seen ? this.lastY[n] - y : 0;
+      this.carryAlpha[n] = (seen ? this.lastAlpha[n] : 0) - alpha;
+    }
+    if (this.carry > 0) {
+      x += this.carryX[n] * this.carry;
+      y += this.carryY[n] * this.carry;
+      alpha += this.carryAlpha[n] * this.carry;
+    }
+    this.lastX[n] = this.atX = x;
+    this.lastY[n] = this.atY = y;
+    this.lastAlpha[n] = this.atAlpha = alpha;
+    this.lastSeen[n] = this.sketch;
+  }
+
+  /**
    * La pintura de vuelta, después de la intro: `emerge` (0–1) la forma desde el
    * ruido de fondo, sin pasar por el logo. Cada carácter del ruido viaja a su sitio
    * en la pintura; el resto aparece en el suyo, cada uno a su turno. En 0 se ve
@@ -551,13 +625,14 @@ export class Convergence {
     this.closing = 0;
     this.nearWeight = 0;
     this.farWeight = 0;
+    this.follow(this.count);
     let filled = 0;
 
     for (let i = 0; i < this.count; i++) {
       const from = this.fade[i] * GALLERY_SPREAD;
       const formed = easeInOutCubic(clamp((emerge - from) / (1 - GALLERY_SPREAD)));
       const wanders = this.ambient[i] === 1;
-      if (!wanders && formed <= 0) continue;
+      if (!wanders && formed <= 0 && !(this.carry > 0 && this.lastSeen[i] === this.sketch - 1)) continue;
 
       // En su sitio, la pintura respira a lo largo de su pincelada, como en la intro.
       const wave = Math.sin(this.phase[i] - time * 1.4) * formed;
@@ -582,6 +657,11 @@ export class Convergence {
         glyph = glyphFor(this.luminance[i] + wave * 0.09 * this.coherence[i], this.angle[i], this.coherence[i]);
       } else if (wanders && formed < 0.1) glyph = this.ambientGlyph(i, time);
       else glyph = NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
+
+      this.carryOn(i, x, y, alpha);
+      x = this.atX;
+      y = this.atY;
+      alpha = this.atAlpha;
 
       if (stirred) {
         this.pushAt(x, y, i, this.dirX[i], this.dirY[i]);
@@ -941,6 +1021,18 @@ export class Convergence {
     const { count } = this;
     const random = createRandom(this.seed + 1);
 
+    this.lastX = new Float32Array(count);
+    this.lastY = new Float32Array(count);
+    this.lastAlpha = new Float32Array(count);
+    this.lastSeen = new Int32Array(count);
+    this.carryX = new Float32Array(count);
+    this.carryY = new Float32Array(count);
+    this.carryAlpha = new Float32Array(count);
+    this.sketch = 1;
+    this.carry = 0;
+    this.reach = 0;
+    this.grabbing = false;
+
     this.inLogo = new Uint8Array(count);
     this.logoX = new Float32Array(count);
     this.logoY = new Float32Array(count);
@@ -1022,7 +1114,7 @@ export class Convergence {
 
   /** Convierte un dibujo de arte ASCII en figura: cada carácter ocupa su celda. */
   private artFormation(
-    { art, parts = [] }: SymbolArt,
+    { art, parts = [], trace = (row, col) => row * 1000 + col }: SymbolArt,
     portrait: boolean,
     pixelRatio: number,
     textEdge: number,
@@ -1056,6 +1148,7 @@ export class Convergence {
     const y = new Float32Array(count);
     const glyph = new Uint8Array(count);
     const part = new Uint8Array(count);
+    const keys = new Float32Array(count);
     let size = 0;
 
     for (let row = 0; row < rows; row++) {
@@ -1065,13 +1158,15 @@ export class Convergence {
         x[size] = left + (col + 0.5) * cellWidth;
         y[size] = top + (row + 0.5) * cellHeight;
         glyph[size] = index;
+        keys[size] = trace(row, col, rows, cols, art[row][col]);
         part[size] =
           parts.findIndex(([at, from, wide]) => at === row && col >= from && col < from + wide) + 1;
         size++;
       }
     }
 
-    return { x, y, size, glyph, scale, box: boxOf(x, y, size), part, parts: parts.length };
+    const turn = turnsOf(keys, size);
+    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part, parts: parts.length };
   }
 
   /** Convierte en celdas lo que `draw` pinta en una capa del tamaño de la figura. */
@@ -1099,6 +1194,7 @@ export class Convergence {
     const x = new Float32Array(count);
     const y = new Float32Array(count);
     const glyph = new Uint8Array(count);
+    const keys = new Float32Array(count);
     let size = 0;
 
     for (let row = 0; row < rows; row++) {
@@ -1108,12 +1204,16 @@ export class Convergence {
         y[size] = top + (row + 0.5) * cellHeight;
         // Cada trazo del logo se escribe con el carácter que representa.
         const across = (col + 0.5) / cols;
-        glyph[size] = LOGO_INDEX[across < LOGO_SLASH_END ? 0 : across < LOGO_BAR_END ? 1 : 2];
+        const stroke = across < LOGO_SLASH_END ? 0 : across < LOGO_BAR_END ? 1 : 2;
+        glyph[size] = LOGO_INDEX[stroke];
+        // Y se traza en ese orden, cada uno de arriba abajo.
+        keys[size] = stroke * 1e6 + row * 1000 + col;
         size++;
       }
     }
 
-    return { x, y, size, glyph, scale, box: boxOf(x, y, size), part: new Uint8Array(count), parts: 0 };
+    const turn = turnsOf(keys, size);
+    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part: new Uint8Array(count), parts: 0 };
   }
 
   /** Deja en `atX`/`atY` el punto del viaje de la pintura al logo. */
@@ -1157,6 +1257,10 @@ export class Convergence {
   }
 }
 
+/** Cuánto ha llegado (0–1) a su sitio la celda a la que le toca trazarse en `turn`. */
+const drawn = (turn: number, mix: number) =>
+  easeInOutCubic(clamp((mix - turn * (1 - FORM_TRAVEL)) / FORM_TRAVEL));
+
 /** Un rectángulo que no contiene nada: el de una figura vacía. */
 const NO_BOX = [Infinity, Infinity, -Infinity, -Infinity] as const;
 
@@ -1165,6 +1269,7 @@ const emptyFormation = (): Formation => ({
   y: new Float32Array(0),
   size: 0,
   glyph: new Uint8Array(0),
+  turn: new Float32Array(0),
   scale: 1,
   box: NO_BOX,
   part: new Uint8Array(0),
@@ -1185,6 +1290,14 @@ function boxOf(x: Float32Array, y: Float32Array, size: number): Formation["box"]
     bottom = Math.max(bottom, y[j]);
   }
   return [left, top, right, bottom];
+}
+
+/** De las claves de cada celda a su turno, de 0 a 1. */
+function turnsOf(keys: Float32Array, size: number) {
+  const turn = new Float32Array(keys.length);
+  const sorted = Array.from({ length: size }, (_, j) => j).sort((a, b) => keys[a] - keys[b]);
+  sorted.forEach((j, rank) => (turn[j] = rank / Math.max(size - 1, 1)));
+  return turn;
 }
 
 /** 1 dentro del rectángulo, 0 a más de `margin` de él y un degradado entre medias. */
