@@ -9,6 +9,26 @@ export type SymbolName = (typeof SYMBOL_NAMES)[number];
 /** Un tramo de un símbolo que se enciende aparte: fila, columna y ancho. */
 export type SymbolPart = readonly [row: number, col: number, width: number];
 
+/**
+ * En qué orden se traza cada celda de un símbolo: las de menor valor, antes.
+ * Recibe la fila, la columna, cuántas hay de cada una y el carácter.
+ */
+export type SymbolTrace = (row: number, col: number, rows: number, cols: number, char: string) => number;
+
+/** Como se escribe: de izquierda a derecha y de arriba abajo. */
+const reading: SymbolTrace = (row, col) => row * 1000 + col;
+/** De izquierda a derecha, trazo a trazo. */
+const across: SymbolTrace = (row, col) => col * 1000 + row;
+/** De abajo arriba, subiendo cada peldaño. */
+const climbing: SymbolTrace = (row, col) => col * 1000 - row;
+/** Una vuelta en el sentido de las agujas del reloj, desde la esquina de arriba. */
+const around: SymbolTrace = (row, col, rows, cols) => {
+  // Una celda es el doble de alta que de ancha.
+  const turn = Math.atan2((row - (rows - 1) / 2) * 2, col - (cols - 1) / 2);
+  const start = Math.atan2(1 - rows, (1 - cols) / 2);
+  return (turn - start + Math.PI * 2 + 1e-6) % (Math.PI * 2);
+};
+
 export const SYMBOLS: Record<SymbolName, readonly string[]> = {
   // Un cuaderno abierto y el lápiz con el que se escribe: el blog.
   notebook: [
@@ -90,6 +110,25 @@ export const SYMBOLS: Record<SymbolName, readonly string[]> = {
     "|     __     |",
     "+------------+",
   ],
+};
+
+/** Cómo se dibuja cada símbolo al llegar a su escena. */
+export const SYMBOL_TRACES: Record<SymbolName, SymbolTrace> = {
+  // El cuaderno se dibuja, se llena de líneas y al final aparece el lápiz, desde la punta.
+  notebook: (row, col, rows, cols, char) => {
+    if (col > 13 && "/#=".includes(char)) return 2e6 - row * 1000 + col;
+    const border = row === 1 || row === rows - 1 || col === 0 || col === 12 || col === cols - 1;
+    return border ? around(row, col, rows, cols, char) : 1e6 + reading(row, col, rows, cols, char);
+  },
+  phone: (row, col, rows, cols, char) =>
+    row === 0 || row === rows - 1 || col === 0 || col === cols - 1
+      ? around(row, col, rows, cols, char)
+      : 1e6 + reading(row, col, rows, cols, char),
+  ledger: reading,
+  skills: reading,
+  tag: across,
+  loop: around,
+  stairs: climbing,
 };
 
 /**
