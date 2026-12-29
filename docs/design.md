@@ -1,7 +1,8 @@
 # Manual de diseño
 
-Qué usamos en NeoBmo y por qué. **Aquí no hay números**: cada valor vive en un solo sitio del
-código y este documento lo enlaza. Si necesitas un valor que no existe, primero se crea ahí.
+Qué usamos en NeoBmo y por qué. **Aquí no hay números**: cada valor que se repite vive
+en un solo sitio del código y este documento lo enlaza. Si necesitas uno que no existe, primero se
+crea ahí. Lo que solo usa una pieza se queda en ella.
 
 | Qué | Dónde vive |
 |---|---|
@@ -41,7 +42,7 @@ Una sola familia, `--font-mono`: es la voz de la terminal y la misma con la que 
 
 | Token | Para qué |
 |---|---|
-| `--text-xl` | El título de la página de error |
+| `--text-xl` | El «404» de la página de error, si no hay dibujo |
 | `--text-lg` | El título de una escena o de una ventana, y el saludo |
 | `--text-base` | El texto que se lee |
 | `--text-sm` | Notas, etiquetas y el marco de la ventana |
@@ -76,10 +77,13 @@ CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
 ## Enlaces y botones
 
 - Un enlace se subraya. Un botón va entre corchetes, como `[ cerrar ]`.
+- La excepción es el botón que activa la inclinación del teléfono: va subrayado y en gris, y
+  no se invierte al pulsarlo: es un extra, no una invitación.
 - Al pulsar se invierten negro y blanco, como lo seleccionado en una terminal. Los puntos del
-  índice son la excepción: se encienden.
+  índice, en cambio, se encienden.
 - El foco del teclado siempre se ve, con el contorno de `:focus-visible`.
-- Nada que se toque mide menos que `--target-min`, aunque su carácter sea más pequeño.
+- Los puntos del índice miden al menos `--target-min`, aunque su carácter sea más pequeño. Es la
+  medida para cualquier control nuevo.
 
 ## Ventana de lectura
 
@@ -124,7 +128,8 @@ equipo, se mide y, si no llega, se baja de uno en uno.
 - **Calma**: sin tarjeta gráfica o si no llega. Menos caracteres y más grandes; si nadie lo toca,
   se detiene.
 
-`?demo` en la dirección abre el panel para probarlos.
+`?demo` en la dirección abre el panel de medidas; `?demo=calma`, `?demo=normal` y `?demo=pleno`
+fijan además el nivel.
 
 ## Barras del navegador en teléfonos
 
@@ -137,8 +142,8 @@ equipo, se mide y, si no llega, se baja de uno en uno.
 
 Si el sistema lo pide, la pintura se ve quieta y se va con el primer tramo de la página. No hay
 intro, raíles ni ruido detrás del texto, y el logo del cierre es una imagen. Lo que mueve
-algo en CSS va dentro de `prefers-reduced-motion: no-preference`, y en los scripts se pregunta
-antes de animar: lo quieto es lo normal y el movimiento se añade.
+algo en CSS va dentro de `prefers-reduced-motion: no-preference`, o solo se activa
+desde un script que lo ha preguntado antes: lo quieto es lo normal y el movimiento se añade.
 
 ## Antes de publicar un cambio
 
