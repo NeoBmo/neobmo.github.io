@@ -10,18 +10,19 @@ export type SymbolName = (typeof SYMBOL_NAMES)[number];
 export type SymbolPart = readonly [row: number, col: number, width: number];
 
 export const SYMBOLS: Record<SymbolName, readonly string[]> = {
-  // Un cuaderno con líneas escritas: el blog.
+  // Un cuaderno abierto y el lápiz con el que se escribe: el blog.
   notebook: [
-    "+--------------------+",
-    "| #  --------------  |",
-    "|                    |",
-    "|  ----------------  |",
-    "|  -----------       |",
-    "|  --------------    |",
-    "|  ---------         |",
-    "|                    |",
-    "|  > _               |",
-    "+--------------------+",
+    "                     /##/",
+    "+-----------+------ /==/+",
+    "|           |      /  / |",
+    "| # -----   | --- /  /  |",
+    "|           |    /  /   |",
+    "| --------  |   /  /    |",
+    "| ------    |   / /     |",
+    "| --------  |  //       |",
+    "| ----      | .   ----- |",
+    "|           |           |",
+    "+-----------+-----------+",
   ],
   // Un libro de cuentas: filas, columnas y cifras.
   ledger: [

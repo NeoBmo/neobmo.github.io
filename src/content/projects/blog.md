@@ -1,7 +1,7 @@
 ---
 title: One.Bemore
 status: publicado
-strength: Lo personal, escrito y compartido
+strength: Un cuaderno de papel, hecho web
 summary: Un cuaderno abierto con lo que aprendo y lo que no dejo de pensar, escrito con calma para leer sin prisa.
 stack: [Astro, TypeScript, Markdown, Supabase, Cloudflare]
 repo: https://github.com/NeoBmo/One.Bemore
