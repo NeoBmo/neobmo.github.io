@@ -88,10 +88,9 @@ const SWAY_CELLS = 1.6;
 
 /**
  * Ruido de fondo: caracteres sueltos que llenan el negro y de los que salen las
- * figuras. Cuántos hay, como parte de las celdas de la pantalla, y cuánto se ven.
+ * figuras. Cuántos hay, como parte de las celdas de la pantalla.
  */
 const AMBIENT_DENSITY = 0.05;
-const AMBIENT_ALPHA = 0.26;
 /** Cuánto se aleja cada uno de su sitio al vagar, en alturas de celda. */
 const AMBIENT_DRIFT = 1.4;
 /**
@@ -101,9 +100,26 @@ const AMBIENT_DRIFT = 1.4;
  */
 const DEPTH_FAR = 0.12;
 const DEPTH_NEAR = 0.7;
-/** Tamaño y brillo del más lejano y del más cercano, respecto al normal. */
+/** Tamaño del más lejano y del más cercano, respecto al normal. */
 const DEPTH_SCALE = [0.8, 1.25] as const;
-const DEPTH_ALPHA = [0.6, 1.3] as const;
+/**
+ * Opacidad del más lejano y del más cercano, en horizontal y en vertical. En blanco
+ * sobre negro, 0,25 da un contraste de 2:1, el mínimo para distinguirlo.
+ */
+const DEPTH_ALPHA_WIDE = [0.25, 0.36] as const;
+const DEPTH_ALPHA_TALL = [0.28, 0.4] as const;
+/** Ningún carácter baja de este tamaño de letra, en píxeles. */
+const MIN_SIZE = 10;
+/** Letra más pequeña de la rejilla: en un teléfono, mayor. */
+const FONT_MIN_WIDE = 10.5;
+const FONT_MIN_TALL = 11;
+/**
+ * Cuánto se corre cada capa, en alturas de celda, con el ratón en el borde de la
+ * pantalla: lo cercano más que lo lejano y las figuras, entre medias.
+ */
+const LEAN_FAR = 0.25;
+const LEAN_NEAR = 1.8;
+const LEAN_SHAPE = 0.6;
 /**
  * Junto al borde por el que un carácter da la vuelta, el ruido se apaga: así el
  * salto no se ve, tampoco si lo pilla de camino a una figura. En alturas de celda.
@@ -179,6 +195,8 @@ export class Convergence {
   private atlas!: GlyphAtlas;
   private width = 0;
   private height = 0;
+  /** La parte de arriba que siempre se ve: ahí se compone. El resto lo llena el ruido. */
+  private safeHeight = 0;
   private gridX = 0;
   private gridY = 0;
   private cols = 0;
@@ -225,6 +243,13 @@ export class Convergence {
   // El reloj del fotograma y cuánto falta para el blanco pleno: el pulso los usa.
   private clock = 0;
   private boost = 1;
+  private depthScales: readonly [number, number] = DEPTH_SCALE;
+  private depthAlphas: readonly [number, number] = DEPTH_ALPHA_WIDE;
+  private leanX = 0;
+  private leanY = 0;
+  private shapeLeanX = 0;
+  private shapeLeanY = 0;
+  private pixelRatio = 1;
   // Lo lejos (0–1) que está ese mismo carácter del borde por el que da la vuelta.
   private seam = 1;
   // Las dos figuras del fotograma también apartan el ruido, cada una con su peso.
@@ -268,16 +293,23 @@ export class Convergence {
     portrait = false,
     /** Dónde acaba la columna de texto, en píxeles: el dibujo no se aleja de ella. */
     textEdge = Infinity,
+    /** Altura que se ve con las barras del navegador a la vista. */
+    safeHeight = height,
   ) {
     this.field = painting.field;
     this.focus = painting.focus;
     this.width = width;
     this.height = height;
+    this.safeHeight = safeHeight;
+    this.pixelRatio = pixelRatio;
     this.canvas.width = Math.round(width * pixelRatio);
     this.canvas.height = Math.round(height * pixelRatio);
 
-    // Menos de 10.5 px satura las pantallas pequeñas: más caracteres que dibujar y menos pintura.
-    const fontSize = Math.round(clamp(width / 120, 10.5, 14) * glyphScale * 2) / 2;
+    // Más pequeña satura las pantallas pequeñas: más caracteres que dibujar y menos pintura.
+    const smallest = portrait ? FONT_MIN_TALL : FONT_MIN_WIDE;
+    const fontSize = Math.round(clamp(width / 120, smallest, 14) * glyphScale * 2) / 2;
+    this.depthScales = [Math.max(DEPTH_SCALE[0], MIN_SIZE / fontSize), DEPTH_SCALE[1]];
+    this.depthAlphas = portrait ? DEPTH_ALPHA_TALL : DEPTH_ALPHA_WIDE;
     this.atlas = createGlyphAtlas(fontSize, pixelRatio * ATLAS_DETAIL, this.fontFamily);
     const { cellWidth, cellHeight } = this.atlas;
 
@@ -291,7 +323,8 @@ export class Convergence {
     this.cover = {
       scale,
       x: (width - iw * scale) * this.focus.x,
-      y: (height - ih * scale) * this.focus.y,
+      // Centrada en lo que siempre se ve, sin dejar hueco abajo.
+      y: Math.max(height - ih * scale, (safeHeight - ih * scale) * this.focus.y),
     };
 
     this.populate(this.sampleCells());
@@ -333,6 +366,15 @@ export class Convergence {
     return this.magnet.restless;
   }
 
+  /** Inclina la escena (-1 a 1 en cada eje): cada capa se corre según su distancia. */
+  lean(x: number, y: number) {
+    this.leanX = -x * this.atlas.cellHeight;
+    this.leanY = -y * this.atlas.cellHeight;
+    // En píxeles enteros de pantalla, como las figuras: si no, aparecen rayas.
+    this.shapeLeanX = Math.round(this.leanX * LEAN_SHAPE * this.pixelRatio) / this.pixelRatio;
+    this.shapeLeanY = Math.round(this.leanY * LEAN_SHAPE * this.pixelRatio) / this.pixelRatio;
+  }
+
   /** Fija cuánto ha bajado el visitante, en píxeles: el ruido se desplaza con ello. */
   drift(scroll: number) {
     this.travel = scroll;
@@ -370,10 +412,7 @@ export class Convergence {
     const flicker = Math.floor(time * 12);
     const total = Math.max(start.size, end.size, this.alive);
     const stirred = this.stir();
-    const faint = this.ambientAlpha();
     this.clock = time;
-    // Lo que falta para el blanco pleno depende de cuánto esté atenuado el lienzo.
-    this.boost = 1 / Math.max(this.opacity, 0.01);
     // Al salir del logo, el ruido aún no está: aparece mientras el logo se deshace.
     this.emerging = from === 0 ? mix : -1;
     this.closing = from + 1 === formations.length - 1 ? mix : 0;
@@ -404,9 +443,9 @@ export class Convergence {
         this.ambientAt(n, time);
         x = lerp(this.atX, shape.x[j], formed);
         y = lerp(this.atY, shape.y[j], formed);
-        scale = lerp(lerp(DEPTH_SCALE[0], DEPTH_SCALE[1], this.near), shape.scale, formed);
+        scale = lerp(this.depthScale(), shape.scale, formed);
         alpha =
-          lerp(faint * this.depthAlpha() * this.clearAt(x, y), 1, formed) *
+          lerp(this.depthAlpha() * this.clearAt(x, y), 1, formed) *
           lerp(this.seam, 1, smoothstep(SEAM_CLEAR, 1, formed));
         if (formed > 0.9) {
           glyph = shape.glyph[j];
@@ -418,10 +457,10 @@ export class Convergence {
         this.ambientAt(n, time);
         x = this.atX;
         y = this.atY;
-        alpha = faint * this.depthAlpha() * this.clearAt(x, y) * this.seam * this.presence(n);
+        alpha = this.depthAlpha() * this.clearAt(x, y) * this.seam * this.presence(n);
         if (alpha < 0.01) continue;
         glyph = this.ambientGlyph(n, time);
-        scale = lerp(DEPTH_SCALE[0], DEPTH_SCALE[1], this.near);
+        scale = this.depthScale();
       } else if (inStart && inEnd) {
         const local = easeInOutCubic(clamp((mix - this.logoDelay[n]) / LOGO_TRAVEL));
         x = lerp(start.x[j], end.x[j], local);
@@ -457,13 +496,16 @@ export class Convergence {
           this.ambientAt(n, time);
           x = lerp(x, this.atX, free);
           y = lerp(y, this.atY, free);
-          scale = lerp(scale, lerp(DEPTH_SCALE[0], DEPTH_SCALE[1], this.near), free);
-          alpha = lerp(alpha, faint * this.depthAlpha() * this.clearAt(x, y) * this.seam, free);
+          scale = lerp(scale, this.depthScale(), free);
+          alpha = lerp(alpha, this.depthAlpha() * this.clearAt(x, y) * this.seam, free);
           if (free > 0.9) glyph = this.ambientGlyph(n, time);
           else if (free > 0.1) glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
         } else alpha *= 1 - free;
         if (alpha < 0.01) continue;
       }
+
+      x += this.shapeLeanX * (1 - wild);
+      y += this.shapeLeanY * (1 - wild);
 
       if (stirred) {
         // Las figuras no tienen pincelada: el scroll las arrastra en vertical.
@@ -497,7 +539,6 @@ export class Convergence {
     const { cellWidth } = this.atlas;
     const flicker = Math.floor(time * 12);
     const stirred = this.stir();
-    const faint = this.ambientAlpha();
     // Sin figuras de por medio: el ruido solo respeta el texto de la página.
     this.emerging = -1;
     this.closing = 0;
@@ -524,9 +565,9 @@ export class Convergence {
         this.ambientAt(i, time);
         x = lerp(this.atX, x, formed);
         y = lerp(this.atY, y, formed);
-        scale = lerp(lerp(DEPTH_SCALE[0], DEPTH_SCALE[1], this.near), 1, formed);
+        scale = lerp(this.depthScale(), 1, formed);
         alpha =
-          lerp(faint * this.depthAlpha() * this.clearAt(x, y), 1, formed) *
+          lerp(this.depthAlpha() * this.clearAt(x, y), 1, formed) *
           lerp(this.seam, 1, smoothstep(SEAM_CLEAR, 1, formed));
       }
 
@@ -585,8 +626,9 @@ export class Convergence {
 
       if (toLogo > 0) {
         this.logoPositionAt(i, toLogo);
-        x = this.atX;
-        y = this.atY;
+        // La pintura no se inclina y el logo sí: lo toma por el camino, sin salto al llegar.
+        x = this.atX + this.shapeLeanX * toLogo;
+        y = this.atY + this.shapeLeanY * toLogo;
         glyph =
           toLogo > 0.9
             ? this.logoGlyph[i]
@@ -647,6 +689,8 @@ export class Convergence {
   /** Fija la opacidad del próximo dibujo, para que el texto de encima se lea. */
   dim(alpha: number) {
     this.opacity = alpha;
+    // Lo que falta para el blanco pleno depende de cuánto esté atenuado el lienzo.
+    this.boost = 1 / Math.max(alpha, 0.01);
   }
 
   /**
@@ -661,11 +705,6 @@ export class Convergence {
     if (turn >= 1) return 1;
     const lit = smoothstep(0, PULSE_FADE, turn) * (1 - smoothstep(1 - PULSE_FADE, 1, turn));
     return lerp(1, this.boost, lit);
-  }
-
-  /** El ruido se ve igual de tenue esté como esté atenuado el lienzo entero. */
-  private ambientAlpha() {
-    return Math.min(1, AMBIENT_ALPHA / Math.max(this.opacity, AMBIENT_ALPHA));
   }
 
   /**
@@ -686,8 +725,9 @@ export class Convergence {
     const wrapped = along - margin;
     this.seam = smoothstep(0, margin + this.atlas.cellHeight * SEAM_BAND, Math.min(along, span - along));
     // Dos ritmos distintos por eje: el vaivén no se repite a la vista.
-    this.atX = this.ambientX[n] + Math.sin(time * (0.2 + seed * 0.3) + seed * 40) * reach;
-    this.atY = wrapped + Math.cos(time * (0.15 + seed * 0.25) + seed * 71) * reach;
+    const layer = lerp(LEAN_FAR, LEAN_NEAR, this.near);
+    this.atX = this.ambientX[n] + Math.sin(time * (0.2 + seed * 0.3) + seed * 40) * reach + this.leanX * layer;
+    this.atY = wrapped + Math.cos(time * (0.15 + seed * 0.25) + seed * 71) * reach + this.leanY * layer;
   }
 
   /**
@@ -700,9 +740,17 @@ export class Convergence {
     return smoothstep(from, from + 0.3, this.emerging);
   }
 
-  /** Brillo del último carácter de ruido calculado, según lo cerca que está. */
+  /**
+   * Brillo del último carácter de ruido calculado, según lo cerca que está. Se ve
+   * igual esté como esté atenuado el lienzo entero.
+   */
   private depthAlpha() {
-    return lerp(DEPTH_ALPHA[0], DEPTH_ALPHA[1], this.near);
+    return Math.min(1, lerp(this.depthAlphas[0], this.depthAlphas[1], this.near) * this.boost);
+  }
+
+  /** Tamaño de ese mismo carácter, según lo cerca que está. */
+  private depthScale() {
+    return lerp(this.depthScales[0], this.depthScales[1], this.near);
   }
 
   /** Cada carácter del ruido cambia a su ritmo, de vez en cuando. */
@@ -724,7 +772,7 @@ export class Convergence {
     // En el cierre, de la franja hacia abajo queda en negro: el ruido se queda arriba.
     quiet = Math.max(
       quiet,
-      this.closing * smoothstep(this.height * CLOSING_QUIET[0], this.height * CLOSING_QUIET[1], y),
+      this.closing * smoothstep(this.safeHeight * CLOSING_QUIET[0], this.safeHeight * CLOSING_QUIET[1], y),
     );
     const { zones } = this;
     for (let z = 0; z < this.zoneCount * CALM_STRIDE && quiet < 1; z += CALM_STRIDE) {
@@ -903,10 +951,12 @@ export class Convergence {
     this.ambient = new Uint8Array(count);
     this.ambientX = new Float32Array(count);
     this.ambientY = new Float32Array(count);
+    // Algo más ancho que la pantalla: al correrse las capas, el borde no se vacía.
+    const spill = this.atlas.cellHeight * LEAN_NEAR;
     for (let j = 0; j < this.alive; j++) {
       const n = this.order[j];
       this.ambient[n] = 1;
-      this.ambientX[n] = random() * this.width;
+      this.ambientX[n] = random() * (this.width + spill * 2) - spill;
       this.ambientY[n] = random() * this.height;
     }
 
@@ -938,7 +988,7 @@ export class Convergence {
     top: number,
     bottom?: number,
   ): Formation {
-    const { width, height } = this;
+    const { width, safeHeight: height } = this;
     const { cellWidth, cellHeight } = this.atlas;
     const size = Math.min(width * wide, height * tall);
     const cols = Math.round(size / cellWidth);
@@ -951,7 +1001,7 @@ export class Convergence {
     });
     if (bottom === undefined || shape.size < 1) return shape;
     // El dibujo no llena su cuadro: se mide dónde acaba de verdad y se desplaza.
-    const shift = this.height * bottom - (shape.box[3] + this.atlas.cellHeight / 2);
+    const shift = height * bottom - (shape.box[3] + this.atlas.cellHeight / 2);
     for (let j = 0; j < shape.size; j++) shape.y[j] += shift;
     return { ...shape, box: boxOf(shape.x, shape.y, shape.size) };
   }
@@ -963,7 +1013,7 @@ export class Convergence {
     pixelRatio: number,
     textEdge: number,
   ): Formation {
-    const { width, height, count } = this;
+    const { width, safeHeight: height, count } = this;
     const box = portrait ? SYMBOL_TALL : SYMBOL_WIDE;
     const rows = art.length;
     const cols = Math.max(0, ...art.map((line) => line.length));
@@ -1018,7 +1068,7 @@ export class Convergence {
     topRatio: number,
     draw: (context: CanvasRenderingContext2D) => void,
   ): Formation {
-    const { width, height, count } = this;
+    const { width, safeHeight: height, count } = this;
     const cellWidth = this.atlas.cellWidth * scale;
     const cellHeight = this.atlas.cellHeight * scale;
     const layer = document.createElement("canvas");

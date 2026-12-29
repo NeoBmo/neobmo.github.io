@@ -8,8 +8,11 @@
     left: 0;
     z-index: -1;
     width: 100%;
-    /* svh y no dvh: la barra de URL del móvil no debe redibujar la obra. */
-    height: 100svh;
+    /* La altura con las barras del móvil escondidas: al esconderse no queda una franja
+       vacía. Y no `dvh`: aparecer o irse no debe redibujar la obra. */
+    height: 100lvh;
+    /* La altura con las barras a la vista: el lienzo la lee de aquí para componer. */
+    min-height: 100svh;
     pointer-events: none;
     opacity: 0;
     transition: opacity 0.4s var(--ease-out);
@@ -23,6 +26,7 @@
     /* La pintura queda fija en el hero y se va con él: nada detrás del texto. */
     .backdrop {
       position: absolute;
+      height: 100svh;
     }
   }
 </style>

@@ -30,6 +30,8 @@ export const STAGE_RESPONSE = 8;
 export const POINTER_HOLD_MS = 180;
 /** Qué tan rápido crece y se apaga la atracción del puntero, por segundo. */
 export const POINTER_RESPONSE = 12;
+/** Qué tan rápido siguen las capas al ratón, por segundo. */
+export const LEAN_RESPONSE = 4;
 /** Pantallas por segundo de scroll que dan el arrastre máximo. */
 export const SWAY_FULL = 3;
 /** Qué tan rápido el arrastre sigue a la velocidad del scroll, por segundo. */
@@ -57,5 +59,9 @@ export const FINALE_HOLD = 0.3;
 /** En reposo solo se mueven el ruido y la respiración de la pintura: a este ritmo. */
 export const AMBIENT_FRAME_MS = 1000 / 20;
 
-/** Opacidad del lienzo cuando hay texto encima. */
-export const HORIZON_ALPHA = 0.4;
+/**
+ * Opacidad del lienzo cuando hay texto encima. En blanco sobre negro, 0,46 da un
+ * contraste de 4,5:1 a las figuras; en un teléfono, algo más: se mira a pleno sol.
+ */
+export const HORIZON_ALPHA = 0.46;
+export const PORTRAIT_HORIZON_ALPHA = 0.5;
