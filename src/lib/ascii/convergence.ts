@@ -247,6 +247,8 @@ export class Convergence {
   private depthAlphas: readonly [number, number] = DEPTH_ALPHA_WIDE;
   private leanX = 0;
   private leanY = 0;
+  private shapeLeanX = 0;
+  private shapeLeanY = 0;
   private pixelRatio = 1;
   // Lo lejos (0–1) que está ese mismo carácter del borde por el que da la vuelta.
   private seam = 1;
@@ -368,6 +370,9 @@ export class Convergence {
   lean(x: number, y: number) {
     this.leanX = -x * this.atlas.cellHeight;
     this.leanY = -y * this.atlas.cellHeight;
+    // En píxeles enteros de pantalla, como las figuras: si no, aparecen rayas.
+    this.shapeLeanX = Math.round(this.leanX * LEAN_SHAPE * this.pixelRatio) / this.pixelRatio;
+    this.shapeLeanY = Math.round(this.leanY * LEAN_SHAPE * this.pixelRatio) / this.pixelRatio;
   }
 
   /** Fija cuánto ha bajado el visitante, en píxeles: el ruido se desplaza con ello. */
@@ -408,9 +413,6 @@ export class Convergence {
     const total = Math.max(start.size, end.size, this.alive);
     const stirred = this.stir();
     this.clock = time;
-    // En píxeles enteros de pantalla, como las figuras: si no, aparecen rayas.
-    const shapeX = Math.round(this.leanX * LEAN_SHAPE * this.pixelRatio) / this.pixelRatio;
-    const shapeY = Math.round(this.leanY * LEAN_SHAPE * this.pixelRatio) / this.pixelRatio;
     // Al salir del logo, el ruido aún no está: aparece mientras el logo se deshace.
     this.emerging = from === 0 ? mix : -1;
     this.closing = from + 1 === formations.length - 1 ? mix : 0;
@@ -502,8 +504,8 @@ export class Convergence {
         if (alpha < 0.01) continue;
       }
 
-      x += shapeX * (1 - wild);
-      y += shapeY * (1 - wild);
+      x += this.shapeLeanX * (1 - wild);
+      y += this.shapeLeanY * (1 - wild);
 
       if (stirred) {
         // Las figuras no tienen pincelada: el scroll las arrastra en vertical.
@@ -624,8 +626,9 @@ export class Convergence {
 
       if (toLogo > 0) {
         this.logoPositionAt(i, toLogo);
-        x = this.atX;
-        y = this.atY;
+        // La pintura no se inclina y el logo sí: lo toma por el camino, sin salto al llegar.
+        x = this.atX + this.shapeLeanX * toLogo;
+        y = this.atY + this.shapeLeanY * toLogo;
         glyph =
           toLogo > 0.9
             ? this.logoGlyph[i]
