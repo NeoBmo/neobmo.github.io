@@ -1,5 +1,3 @@
-import { NOISE } from "./ascii/glyphs";
-
 /**
  * Símbolos de las escenas, dibujados con los caracteres del lienzo. Cada
  * carácter que no es un espacio ocupa una celda; todos deben existir en `GLYPHS`.
@@ -80,30 +78,6 @@ const chance = (row: number, col: number, salt: number) => {
   return value - Math.floor(value);
 };
 
-/** El telón: caracteres sin figura. Son muchos y altos solo para que midan como los demás. */
-const FALLEN = Array.from({ length: 36 }, (_, row) =>
-  Array.from({ length: 12 }, (_, col) => NOISE[Math.floor(chance(row, col, 5) * NOISE.length)]).join(""),
-);
-/**
- * Hasta cuántas filas se amontonan en cada columna, con sus lomas. En una pantalla estrecha los que
- * sobran caen fuera de ella.
- */
-const pileTop = (at: number) => 3 + Math.round(Math.sin(at * 0.4) + Math.sin(at * 0.93));
-
-/** En qué columna y a qué altura del montón queda cada carácter caído, según el ancho del suelo. */
-const pileUp = (cols: number) => {
-  const heights = new Array<number>(cols).fill(0);
-  return FALLEN.map((line, row) =>
-    Array.from(line, (_, col) => {
-      let at = Math.floor(chance(row, col, 6) * cols);
-      // Como la arena: si al lado está más bajo, rueda hacia allí.
-      for (const side of [at - 1, at + 1]) if (heights[side] < heights[at]) at = side;
-      return [at, heights[at]++] as const;
-    }),
-  );
-};
-const piles = new Map<number, ReturnType<typeof pileUp>>();
-
 export const SYMBOLS: Record<SymbolName, readonly string[]> = {
   // Un cuaderno abierto y el lápiz con el que se escribe: el blog.
   notebook: [
@@ -139,7 +113,8 @@ export const SYMBOLS: Record<SymbolName, readonly string[]> = {
     String.raw`   \   /        /   `,
     String.raw`      /             `,
   ],
-  fallen: FALLEN,
+  // No tiene dibujo: son los caracteres que haya en pantalla, caídos al suelo.
+  fallen: [],
   // Una ventana de chat a la que le salen brazos y piernas: ya no solo responde.
   agent: [
     "    +-------------+    ",
@@ -221,8 +196,7 @@ export const SYMBOL_TRACES: Record<SymbolName, SymbolTrace> = {
       : 1e6 + reading(row, col, rows, cols, char),
   ledger: reading,
   tag: across,
-  // Cada carácter cae a su aire.
-  fallen: (row, col) => chance(row, col, 7),
+  fallen: reading,
   // Se levanta del suelo: primero los pies.
   agent: (row, col, rows) => (rows - row) * 1000 + col,
   // En blanco primero; después se va llenando.
@@ -241,15 +215,6 @@ export const SYMBOL_TRACES: Record<SymbolName, SymbolTrace> = {
 
 /** Los símbolos que no se dibujan en su sitio. */
 export const SYMBOL_PLACES: Partial<Record<SymbolName, SymbolPlace>> = {
-  // Amontonados en el suelo de su hueco, de lado a lado.
-  fallen: (row, col, area) => {
-    const cols = Math.max(1, Math.floor(area.cols));
-    if (!piles.has(cols)) piles.set(cols, pileUp(cols));
-    const [at, height] = piles.get(cols)![row][col];
-    const floor = (area.rows + FALLEN.length) / 2 - 1;
-    const left = (FALLEN[0].length - cols) / 2;
-    return [height < pileTop(at) ? floor - height : floor + 5, left + at];
-  },
   // Todavía no es nada: sus caracteres andan sueltos por el hueco, lejos del texto de debajo.
   "lock-loose": (row, col, area) => [
     chance(row, col, 1) * (area.rows - 2) - area.rows / 2 + LOCK.length / 2,
@@ -273,8 +238,8 @@ export const SYMBOL_PLACES: Partial<Record<SymbolName, SymbolPlace>> = {
 /** Los que flotan mientras se miran, en vez de quedarse quietos. */
 export const FLOATING: ReadonlySet<SymbolName> = new Set(["lock-loose"]);
 
-/** Los que dejan la pantalla vacía: mientras están, el ruido de fondo se apaga. */
-export const HUSHING: ReadonlySet<SymbolName> = new Set(["fallen"]);
+/** Los que no se dibujan, sino que caen: la gravedad y los golpes deciden dónde acaban. */
+export const FALLING: ReadonlySet<SymbolName> = new Set(["fallen"]);
 
 /**
  * Partes de cada símbolo que se encienden por turnos, en el orden del recorrido:

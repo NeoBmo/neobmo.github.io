@@ -111,6 +111,14 @@ export class Magnetism {
     this.restless = true;
   }
 
+  /** Suelta al carácter `n`: deja en `x`/`y` lo que se había apartado y lo olvida. */
+  drop(n: number) {
+    this.x = this.shiftX[n];
+    this.y = this.shiftY[n];
+    this.shiftX[n] = this.shiftY[n] = this.speedX[n] = this.speedY[n] = 0;
+    this.displaced[n] = 0;
+  }
+
   /** Abre un fotograma que dura `seconds`. Después, un `move` por carácter visible. */
   begin(seconds: number) {
     this.frame++;

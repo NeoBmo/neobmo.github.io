@@ -43,8 +43,8 @@ import { firstLevel, levelNamed, LEVELS, rememberedLevel, rememberLevel } from "
 import { Pace } from "../lib/pace";
 import { firstTakeRead, keystrokes, typedAt } from "../lib/greeting";
 import {
+  FALLING,
   FLOATING,
-  HUSHING,
   SYMBOLS,
   SYMBOL_PARTS,
   SYMBOL_PLACES,
@@ -198,14 +198,15 @@ export async function mountHero() {
       trace: SYMBOL_TRACES[name],
       place: SYMBOL_PLACES[name],
       floating: FLOATING.has(name),
-      hushing: HUSHING.has(name),
+      falling: FALLING.has(name),
     };
   });
   // Lo que se desplaza con cada figura: su escena o, en un recorrido, el recorrido entero, que
   // se queda quieto mientras cambian sus momentos.
   const holders = scenes.map((scene) => scene.closest<HTMLElement>("[data-tour]") ?? scene);
   // Tras la intro el scroll solo elige la figura; el cambio corre con su propio reloj.
-  const cast = new Cast(ONLY_NOISE, portrait.matches ? FORM_SECONDS_TALL : FORM_SECONDS);
+  const falls = symbols.flatMap(({ falling }, index) => (falling ? [FIRST_SYMBOL + index] : []));
+  const cast = new Cast(ONLY_NOISE, portrait.matches ? FORM_SECONDS_TALL : FORM_SECONDS, new Set(falls));
   const lastFigure = FIRST_SYMBOL + scenes.length;
   let figure = ONLY_NOISE;
   let drawnMix = 1;
@@ -300,6 +301,7 @@ export async function mountHero() {
     if (reducedMotion.matches) return scene.render({ scene: "painting", dissolve: 0 }, elapsed, true);
     scene.disturb(pointerX, pointerY, force, sway, seconds);
     scene.drift(window.scrollY);
+    scene.ground(window.innerHeight);
     scene.loosen(loose);
     scene.lean(leanX, leanY);
     scene.render(view(), elapsed);

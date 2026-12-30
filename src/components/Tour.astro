@@ -30,10 +30,19 @@ const more = await Promise.all(
     <ol class="tour__story" role="list">
       {
         data.beats.map(({ lines, pause }, index) => (
-          <li class:list={["tour__moment", { "tour__moment--pause": pause }]} data-moment data-calm>
-            {lines.map((line) => (
-              <p>{line}</p>
-            ))}
+          <li
+            class:list={["tour__moment", { "tour__moment--pause": pause }]}
+            data-moment
+            data-calm
+            data-typed={pause ? "" : undefined}
+          >
+            {lines.map((line) =>
+              pause ? (
+                <p data-line><span class="tour__written" data-written>{line}</span><span class="tour__rest" data-rest /></p>
+              ) : (
+                <p>{line}</p>
+              ),
+            )}
             {index === data.beats.length - 1 && (
               <p class="scene__links">
                 {data.repo && (
@@ -201,6 +210,18 @@ const more = await Promise.all(
       margin-top: calc(45svh - var(--story-top) - 1.4em);
     }
 
+    .tour__rest {
+      opacity: 0;
+    }
+
+    /* El cursor no ocupa sitio: si lo hiciera, la frase se correría con cada letra. */
+    [data-writing] .tour__written::after {
+      content: "█" / "";
+      position: absolute;
+      margin-left: 0.1em;
+      animation: blink 1s steps(1) infinite;
+    }
+
     /* Lo segundo se dice cuando la figura ya ha contado lo primero. */
     .tour__moment > * {
       transition:
@@ -226,6 +247,12 @@ const more = await Promise.all(
 
     :global([data-reveal]) .tour__moment[data-passed]:not([data-present]) > * {
       transform: translateY(-0.8em);
+    }
+  }
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
     }
   }
 

@@ -5,8 +5,9 @@ const LETTER = 0.04;
 const ERASE = 0.025;
 /** Cuánto varía cada pulsación, en proporción: escribir a mano no es un metrónomo. */
 const JITTER = 0.6;
-/** Pausas: tras una coma, con una toma completa antes de borrarla y después de borrar. */
+/** Pausas: tras una coma, entre dos líneas, con una toma completa antes de borrarla y después de borrar. */
 const COMMA_PAUSE = 0.18;
+const LINE_PAUSE = 0.7;
 const TAKE_HOLD = 1.2;
 const AFTER_ERASE = 0.15;
 
@@ -45,6 +46,7 @@ export function keystrokes(takes: readonly string[]): Keystroke[] {
     for (let letter = text.length; letter < take.length; letter++) {
       press(take.slice(0, letter + 1), LETTER);
       if (take[letter] === ",") at += COMMA_PAUSE;
+      if (take[letter] === "\n") at += LINE_PAUSE;
     }
   });
 

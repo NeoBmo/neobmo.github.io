@@ -1,5 +1,6 @@
 import type { ImageField } from "./image-field";
 import { createGlyphAtlas, type GlyphAtlas } from "./glyph-atlas";
+import { Heap } from "./heap";
 import { GLYPH_STRIDE, createGlyphRenderer, type GlyphRenderer } from "./glyph-renderer";
 import { Magnetism } from "./magnetism";
 import { EMPTY, GLYPHS, LOGO_INDEX, NOISE_INDEX, glyphFor } from "./glyphs";
@@ -153,6 +154,10 @@ const PULSE_STEP = 0.9;
 /** Parte del turno de cada parte que tarda en encenderse y en apagarse. */
 const PULSE_FADE = 0.25;
 
+/** En la caída: lo que tarda en soltarse el último y en verse todos por igual, en segundos. */
+const FALL_STAGGER = 0.35;
+const FALL_BRIGHTEN = 0.6;
+
 /** El dibujo de una escena y, si las tiene, sus partes: fila, columna y ancho. */
 export interface SymbolArt {
   art: readonly string[];
@@ -163,8 +168,8 @@ export interface SymbolArt {
   place?: (row: number, col: number, area: { rows: number; cols: number }) => readonly [number, number];
   /** Si flota mientras se mira, como el ruido. */
   floating?: boolean;
-  /** Si mientras está se apaga el ruido en toda la pantalla, y no solo a su alrededor. */
-  hushing?: boolean;
+  /** Si no tiene dibujo: lo que haya en pantalla cae al suelo, y ahí se queda. */
+  falling?: boolean;
   /** Hueco que le reserva la página, en píxeles y con su escena encajada: va en el centro. */
   slot: { left: number; top: number; width: number; height: number };
 }
@@ -190,6 +195,8 @@ interface Formation {
   parts: number;
   /** Cuánto flota cada carácter alrededor de su posición, en píxeles. */
   drift: number;
+  /** Si sus posiciones las decide la caída (`Heap`) y no un dibujo. */
+  falls?: boolean;
 }
 
 /** Cuánto se apaga el ruido (0–1) alrededor de una figura, en una rejilla de puntos cada `step` píxeles. */
@@ -318,6 +325,12 @@ export class Convergence {
   private arrivingWeight = 0;
   // Lo que hace el visitante: el imán guarda cuánto se ha apartado cada carácter.
   private readonly magnet = new Magnetism();
+  // En el entreacto no hay imán que los devuelva a su sitio: caen, y ese es su sitio.
+  private readonly heap = new Heap();
+  private falling = false;
+  private handX = 0;
+  private handY = 0;
+  private handForce = 0;
   private step = 0;
   private sway = 0;
   private pushX = 0;
@@ -335,6 +348,7 @@ export class Convergence {
   private poseAlpha = 1;
   private poseWild = 0;
   private poseLean = 0;
+  private poseTurn = 0;
   // Lo que comparte todo el fotograma: color de la pintura, su respiración y el parpadeo.
   private color = 0;
   private life = 0;
@@ -355,6 +369,11 @@ export class Convergence {
   private lastY = new Float32Array(0);
   private lastAlpha = new Float32Array(0);
   private lastSeen = new Int32Array(0);
+  private lastGlyph = new Uint8Array(0);
+  private lastScale = new Float32Array(0);
+  // Cómo se veía cada uno al empezar a caer.
+  private dropAlpha = new Float32Array(0);
+  private dropScale = new Float32Array(0);
   private carryX = new Float32Array(0);
   private carryY = new Float32Array(0);
   private carryAlpha = new Float32Array(0);
@@ -455,6 +474,9 @@ export class Convergence {
    */
   disturb(pointerX: number, pointerY: number, force: number, sway: number, seconds: number) {
     this.magnet.aim(pointerX, pointerY, force);
+    this.handX = pointerX;
+    this.handY = pointerY;
+    this.handForce = force;
     this.sway = sway;
     this.step = seconds;
     this.carry *= Math.exp(-seconds * CARRY_FADE);
@@ -463,12 +485,18 @@ export class Convergence {
 
   /** Expulsa a los caracteres que rodean a (x, y), como un imán al revés. */
   repel(x: number, y: number) {
-    this.magnet.blast(x, y);
+    if (this.falling) this.heap.blast(x, y);
+    else this.magnet.blast(x, y);
+  }
+
+  /** Fija dónde está el suelo: el borde de lo que se ve, aunque el lienzo siga por debajo. */
+  ground(y: number) {
+    this.heap.stand(Math.min(y, this.height));
   }
 
   /** Queda desorden por reconstruir: hay que seguir dibujando a pleno ritmo. */
   get restless() {
-    return this.magnet.restless || this.carry > 0;
+    return this.magnet.restless || this.heap.awake || this.carry > 0;
   }
 
   /** Inclina la escena (-1 a 1 en cada eje): cada capa se corre según su distancia. */
@@ -544,7 +572,7 @@ export class Convergence {
       let y = this.poseY + this.shapeLeanY * this.poseLean;
       let glyph = this.poseGlyph;
 
-      if (stirred) {
+      if (stirred && !this.falling) {
         // La pintura se corre a lo largo de su pincelada, como si el scroll moviera el
         // pincel. Las figuras no tienen: el scroll las arrastra en vertical.
         this.pushAt(x, y, n, figures ? 0 : this.dirX[n], figures ? -1 : this.dirY[n]);
@@ -562,6 +590,7 @@ export class Convergence {
       batch[filled++] = glyph;
       batch[filled++] = this.poseScale;
       batch[filled++] = alpha;
+      batch[filled++] = this.poseTurn;
     }
 
     this.drawn = filled / GLYPH_STRIDE;
@@ -577,8 +606,10 @@ export class Convergence {
     this.closing = 0;
     this.leavingWeight = 0;
     this.arrivingWeight = 0;
+    this.poseTurn = 0;
 
     if (view.scene !== "figures") {
+      this.falling = false;
       this.follow(this.count);
       if (view.scene === "gallery") {
         // El color llega con la figura: mientras es ruido, apenas se tiñe.
@@ -597,7 +628,8 @@ export class Convergence {
     const { mix } = view;
     this.color = 0;
     this.leaving = this.formations[from];
-    this.leavingLift = this.lifts[from] ?? 0;
+    // El suelo no se mueve con la página.
+    this.leavingLift = this.leaving.falls ? 0 : (this.lifts[from] ?? 0);
     this.arriving = this.formations[to];
     this.arrivingLift = this.lifts[to] ?? 0;
     // Una figura suelta tampoco aparta el ruido: su hueco se llena.
@@ -611,7 +643,59 @@ export class Convergence {
     const size = Math.max(this.leaving.size, this.arriving.size, this.alive);
     const total = this.carry > 0 || this.grabbing ? Math.max(size, this.reach) : size;
     this.follow(size);
+    if (this.arriving.falls && !this.falling) this.fall(total, time);
+    this.falling = this.arriving.falls === true;
+    // Al irse sigue cayendo lo que estuviera en el aire, pero ya sin mano que lo lleve.
+    if (this.falling) this.heap.reach(this.handX, this.handY, this.handForce);
+    if (this.falling || this.leaving.falls) this.heap.advance(this.step);
     return total;
+  }
+
+  /** Se va la gravedad que los sostenía: los `count` caracteres en juego caen desde donde estén. */
+  private fall(count: number, time: number) {
+    const { heap, magnet, arriving, leaving } = this;
+    for (let j = 0; j < count; j++) {
+      const n = this.order[j];
+      const seen = this.lastSeen[n] === this.sketch - 1;
+      magnet.drop(n);
+      let x = this.lastX[n] + magnet.x;
+      let y = this.lastY[n] + magnet.y;
+      if (j < leaving.size) {
+        x += this.shapeLeanX;
+        y += this.shapeLeanY;
+      }
+      if (!seen) {
+        // Al volver a medir la pantalla no hay un antes: caen desde el ruido o desde fuera.
+        this.ambientAt(n, time);
+        x = this.atX;
+        y = j < this.alive ? this.atY : -this.fade[n] * this.height;
+      }
+      const glyph = seen ? this.lastGlyph[n] : EMPTY;
+      arriving.glyph[j] = glyph === EMPTY ? this.tumbling(n) : glyph;
+      this.dropAlpha[n] = seen ? this.lastAlpha[n] : 0;
+      this.dropScale[n] = seen ? this.lastScale[n] : 1;
+      // El sitio del que parten ya cuenta con el relevo que hubiera a medias.
+      this.carryX[n] = this.carryY[n] = this.carryAlpha[n] = 0;
+      heap.hang(j, x, y, this.fade[n] * FALL_STAGGER);
+    }
+    arriving.size = count;
+    heap.drop(count);
+  }
+
+  /** Un carácter caído: está donde lo hayan dejado la gravedad, los golpes y el visitante. */
+  private poseFallen(n: number, j: number) {
+    const { heap, arriving } = this;
+    if (j >= arriving.size) return false;
+    const settled = smoothstep(0, FALL_BRIGHTEN, heap.age);
+    this.poseX = heap.x[j];
+    this.poseY = heap.y[j];
+    this.poseGlyph = arriving.glyph[j];
+    this.poseTurn = heap.turn[j];
+    this.poseScale = lerp(this.dropScale[n], arriving.scale, settled);
+    this.poseAlpha = lerp(this.dropAlpha[n], this.offText(this.poseX, this.poseY), settled);
+    this.poseWild = 0;
+    this.poseLean = 0;
+    return true;
   }
 
   /**
@@ -688,6 +772,7 @@ export class Convergence {
    */
   private poseFigure(n: number, j: number, mix: number, time: number) {
     const { leaving, arriving, leavingLift, arrivingLift } = this;
+    if (arriving.falls) return this.poseFallen(n, j);
     const lives = j < this.alive;
     const leaves = j < leaving.size;
     const arrives = j < arriving.size;
@@ -764,6 +849,12 @@ export class Convergence {
       if (this.loose > 0) this.letGo(n, lives, time);
     }
     this.poseLean = 1 - this.poseWild;
+    if (leaving.falls) {
+      // Se levantan tumbados y se enderezan por el camino.
+      this.poseLean *= mix;
+      const turn = leaves ? this.heap.turn[j] : 0;
+      this.poseTurn = Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - smoothstep(0, 0.7, mix));
+    }
     return true;
   }
 
@@ -836,6 +927,8 @@ export class Convergence {
     this.lastY[n] = this.poseY;
     this.lastAlpha[n] = this.poseAlpha;
     this.lastSeen[n] = this.sketch;
+    this.lastGlyph[n] = this.poseGlyph;
+    this.lastScale[n] = this.poseScale;
   }
 
   /**
@@ -1223,6 +1316,10 @@ export class Convergence {
     this.lastY = new Float32Array(count);
     this.lastAlpha = new Float32Array(count);
     this.lastSeen = new Int32Array(count);
+    this.lastGlyph = new Uint8Array(count);
+    this.lastScale = new Float32Array(count);
+    this.dropAlpha = new Float32Array(count);
+    this.dropScale = new Float32Array(count);
     this.carryX = new Float32Array(count);
     this.carryY = new Float32Array(count);
     this.carryAlpha = new Float32Array(count);
@@ -1264,10 +1361,16 @@ export class Convergence {
       this.ambientY[n] = random() * this.height;
     }
 
+    const seeds = Float32Array.from(this.order, (n) => this.noise[n]);
+    this.heap.reset(seeds, this.atlas.cellHeight, this.width, this.height);
+    this.falling = false;
+
     this.formations = [
       this.logoFormation(logo, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
       emptyFormation(),
-      ...symbols.map((symbol) => this.artFormation(symbol, pixelRatio)),
+      ...symbols.map((symbol) =>
+        symbol.falling ? this.heapFormation() : this.artFormation(symbol, pixelRatio),
+      ),
       this.logoFormation(logo, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
     ];
 
@@ -1316,7 +1419,7 @@ export class Convergence {
 
   /** Convierte un dibujo de arte ASCII en figura: cada carácter ocupa su celda. */
   private artFormation(
-    { art, slot, parts = [], trace = (row, col) => row * 1000 + col, place, floating, hushing }: SymbolArt,
+    { art, slot, parts = [], trace = (row, col) => row * 1000 + col, place, floating }: SymbolArt,
     pixelRatio: number,
   ): Formation {
     const { count } = this;
@@ -1367,10 +1470,21 @@ export class Convergence {
     const turn = turnsOf(keys, size);
     const drift = floating ? this.atlas.cellHeight * AMBIENT_DRIFT : 0;
     const shape = { x, y, size, glyph, turn, scale, part, parts: parts.length, drift };
-    // El ruido se aparta del rectángulo de la figura: con la pantalla entera, no queda.
-    if (hushing) return { ...shape, box: [0, 0, this.width, this.height] };
     const box = boxOf(x, y, size);
     return { ...shape, box, halo: haloOf(shape, box, this.atlas.cellHeight) };
+  }
+
+  /** Una figura sin dibujo: sus posiciones son, en cada momento, las de los caracteres caídos. */
+  private heapFormation(): Formation {
+    return {
+      ...emptyFormation(),
+      x: this.heap.x,
+      y: this.heap.y,
+      glyph: new Uint8Array(this.count),
+      turn: new Float32Array(this.count),
+      part: new Uint8Array(this.count),
+      falls: true,
+    };
   }
 
   /** Convierte en celdas lo que `draw` pinta en una capa del tamaño de la figura. */

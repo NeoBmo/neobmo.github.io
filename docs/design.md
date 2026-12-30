@@ -67,6 +67,12 @@ parece a un proyecto a propósito: un proyecto enseña un resultado; el recorrid
 
 - **Empieza con un entreacto** (`pause`): el ruido cae al suelo, la pantalla queda vacía y solo se lee
   una frase. Es la única parada sin figura, y por eso se nota que empieza otra cosa.
+- **La caída es de verdad** ([`heap.ts`](../src/lib/ascii/heap.ts)): cae lo que hubiera en pantalla, y
+  la gravedad, los choques y el rozamiento deciden dónde acaba; no hay un dibujo final. El puntero o el
+  dedo levantan un puñado y el clic abre un hueco. El primer actor se arma con lo que quedó en el suelo.
+- **La frase del entreacto se escribe** ([`typewriter.ts`](../src/scripts/typewriter.ts)) con el ritmo
+  del saludo del inicio. Lo que falta ya ocupa su sitio, invisible: nada se mueve y un lector de
+  pantalla lee la frase entera.
 - **Después la vista se queda quieta** y cada gesto cambia la frase y la figura, siempre con los mismos
   caracteres.
 - **En pantalla va en palabras de todos los días**, sin etiquetas ni definiciones debajo. Las palabras
