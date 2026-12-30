@@ -1,0 +1,153 @@
+# Manual de diseño
+
+Qué usamos en NeoBmo y por qué. **Aquí no hay números**: cada valor que se repite vive
+en un solo sitio del código y este documento lo enlaza. Si necesitas uno que no existe, primero se
+crea ahí. Lo que solo usa una pieza se queda en ella.
+
+| Qué | Dónde vive |
+|---|---|
+| Color, letra, espacio, anchos y tiempos de la interfaz | [`tokens.css`](../src/styles/tokens.css) |
+| Tiempos y ritmos del lienzo | [`choreography.ts`](../src/lib/choreography.ts) |
+| Niveles según el equipo | [`levels.ts`](../src/lib/levels.ts) |
+| Figuras de cada parada | [`symbols.ts`](../src/lib/symbols.ts) |
+| Cuándo cambia la composición | [`painting.ts`](../src/lib/painting.ts) |
+
+## Principios
+
+1. **Todo son caracteres.** La pintura, el logo, las figuras, el marco de la ventana y su barra
+   de progreso. Antes de añadir un icono, una sombra o una caja, busca el carácter que lo cuenta.
+2. **Un solo dibujo, vivo.** El lienzo no se corta entre escenas: los mismos caracteres pasan de
+   una figura a otra desde donde estén.
+3. **El texto manda.** El dibujo se atenúa y se aparta de lo que se lee. Nunca al revés.
+4. **Sin animación también está todo.** El contenido y los enlaces no dependen del lienzo ni de
+   JavaScript.
+5. **Quitar antes que añadir.** Sin librerías de interfaz ni de animación.
+
+## Color y contraste
+
+Negro, blanco y un gris. **El único color de la página es el de la pintura**: por eso se satura,
+y por eso nada más lleva color.
+
+- `--color-void`: el fondo. Lo pone `html`, no `body`, para no tapar el lienzo.
+- `--color-signal`: lo que se lee y lo que está activo.
+- `--color-dim`: notas, etiquetas y controles discretos. Cumple el contraste AA sobre negro; no
+  uses un gris más oscuro para texto.
+
+El lienzo detrás del texto se atenúa a `HORIZON_ALPHA` (`PORTRAIT_HORIZON_ALPHA` en vertical, algo
+más porque un teléfono se mira a pleno sol).
+
+## Letra
+
+Una sola familia, `--font-mono`: es la voz de la terminal y la misma con la que se dibuja.
+
+| Token | Para qué |
+|---|---|
+| `--text-xl` | El «404» de la página de error, si no hay dibujo |
+| `--text-lg` | El título de una escena o de una ventana, y el saludo |
+| `--text-base` | El texto que se lee |
+| `--text-sm` | Notas, etiquetas y el marco de la ventana |
+
+Todos crecen con la pantalla. La jerarquía sale del tamaño, el peso y el gris, no de más familias.
+
+## Espacio y retícula
+
+- `--space-gutter` es el margen de la página y crece con la pantalla.
+- Dentro de un bloque, el espacio va en `em`: sigue al tamaño de su letra.
+- Los anchos van en caracteres: `--measure-scene` para el texto de una escena,
+  `--measure-panel` para un panel, `--measure-reading` para una página de lectura y
+  `--measure-sheet` para la ventana.
+
+**En horizontal**, el texto va a la izquierda y la figura a su derecha, junto a la columna y no
+pegada al borde. **En vertical**, la figura va arriba y el texto abajo, a `--scene-lift` del borde.
+La frontera es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque
+CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
+
+## La pintura
+
+- **Entera, con negro alrededor**, en escritorio y tableta. No se recorta.
+- **En un teléfono** (`PHONE_QUERY`) lleva una composición propia que llena la pantalla: luna,
+  remolino, ciprés y pueblo.
+- **Del borde se escapan caracteres** que pierden el color hasta ser ruido. Unen el cuadro con el
+  resto de la página.
+- Las dos versiones salen de `npm run prepare:painting <imagen>`. El recorte, la luz del pueblo y
+  la saturación están en [`prepare-painting.mjs`](../scripts/prepare-painting.mjs).
+- **No aparece en la vista previa del enlace ni en el banner del README**: ahí solo va el logo. Es
+  una sorpresa. Las dos imágenes salen del mismo dibujo, [`logo-art.mjs`](../scripts/logo-art.mjs).
+
+## Enlaces y botones
+
+- Un enlace se subraya. Un botón va entre corchetes, como `[ cerrar ]`.
+- La excepción es el botón que activa la inclinación del teléfono: va subrayado y en gris, y
+  no se invierte al pulsarlo: es un extra, no una invitación.
+- Al pulsar se invierten negro y blanco, como lo seleccionado en una terminal. Los puntos del
+  índice, en cambio, se encienden.
+- El foco del teclado siempre se ve, con el contorno de `:focus-visible`.
+- Los puntos del índice miden al menos `--target-min`, aunque su carácter sea más pequeño. Es la
+  medida para cualquier control nuevo.
+
+## Ventana de lectura
+
+Está en [`Sheet.astro`](../src/components/Sheet.astro). «Leer más» no saca al visitante del
+recorrido.
+
+- El marco son caracteres. El borde derecho hace de barra y se enciende hasta donde se ha leído.
+- Sin velo: la página retira su texto y detrás queda el lienzo, vivo.
+- En escritorio y tableta deja ver los caracteres alrededor. En un teléfono ocupa casi todo.
+- Cerrar queda siempre a la vista y el foco vuelve al enlace que la abrió.
+
+## Movimiento
+
+**Interfaz.** Una sola curva, `--ease-out`: arranca rápido y se posa.
+
+| Token | Para qué |
+|---|---|
+| `--time-quick` | Abrir la ventana, desvanecer un borde |
+| `--time-base` | Aparecer y retirarse |
+| `--time-slow` | El texto de una escena al llegar |
+| `--time-scene` | El primer texto, al terminar la intro |
+
+Las piezas que entran juntas lo hacen por turnos, separadas por `--stagger`, o por
+`--stagger-tight` si son muchas y pequeñas. Se animan `transform` y
+`opacity`, que no obligan al navegador a recolocar nada.
+
+**Lienzo.** El scroll elige la figura, pero no la mueve: cada cambio tiene su reloj y dura lo
+mismo se llegue como se llegue (`FORM_SECONDS`, `GALLERY_SECONDS`). Cada figura se dibuja en el
+orden en que se trazaría a mano.
+
+**Con el visitante.** El puntero atrae; el clic o el toque aparta. El desorden queda y se
+reconstruye solo. Al mover el ratón, arrastrar el dedo o inclinar el teléfono, las capas se corren
+según su distancia.
+
+## Niveles
+
+La obra es la misma en los tres; cambia cuántos caracteres hay. Se empieza por el que promete el
+equipo, se mide y, si no llega, se baja de uno en uno.
+
+- **Pleno**: escritorio potente.
+- **Normal**: teléfonos y equipos corrientes.
+- **Calma**: sin tarjeta gráfica o si no llega. Menos caracteres y más grandes; si nadie lo toca,
+  se detiene.
+
+`?demo` en la dirección abre el panel de medidas; `?demo=calma`, `?demo=normal` y `?demo=pleno`
+fijan además el nivel.
+
+## Barras del navegador en teléfonos
+
+- El lienzo mide `lvh`: al esconderse las barras no queda una franja vacía.
+- Se compone dentro de `svh`: lo importante se ve con las barras puestas.
+- Nunca `dvh` en el lienzo: aparecer o irse una barra redibujaría la obra. Solo lo usa la última
+  escena, que tiene que llegar arriba.
+
+## Movimiento reducido
+
+Si el sistema lo pide, la pintura se ve quieta y se va con el primer tramo de la página. No hay
+intro, raíles ni ruido detrás del texto, y el logo del cierre es una imagen. Lo que mueve
+algo en CSS va dentro de `prefers-reduced-motion: no-preference`, o solo se activa
+desde un script que lo ha preguntado antes: lo quieto es lo normal y el movimiento se añade.
+
+## Antes de publicar un cambio
+
+1. `npm run build` sin errores.
+2. Mirarlo a 375, 768, 1024, 1440 y 2560 px: sin scroll horizontal y con la consola limpia.
+3. Mirarlo con movimiento reducido y con el teclado.
+4. Si toca el lienzo, comprobar que en reposo no dibuja más que antes.

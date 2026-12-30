@@ -1,13 +1,35 @@
 :root {
+  /* Color: negro, blanco y un gris. El único color de la página es el de la pintura. */
   --color-void: #000;
   --color-signal: #fff;
   --color-dim: #8a8a8a;
+
+  /* Letra */
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --text-sm: clamp(0.8125rem, 0.78rem + 0.15vw, 0.875rem);
   --text-base: clamp(0.9375rem, 0.9rem + 0.2vw, 1.0625rem);
   --text-lg: clamp(1.25rem, 1.1rem + 0.7vw, 1.75rem);
   --text-xl: clamp(2rem, 1.4rem + 3vw, 4.5rem);
-  --text-terminal: clamp(1.5rem, 1rem + 3vw, 3.5rem);
+
+  /* Espacio y retícula. Los anchos van en caracteres: es una página de texto. */
   --space-gutter: clamp(1rem, 0.6rem + 2vw, 2.5rem);
+  --measure-scene: 40ch;
+  --measure-panel: 44ch;
+  --measure-reading: 68ch;
+  --measure-sheet: 76ch;
+  /* En vertical, lo que el texto de una escena se separa del borde de abajo. */
+  --scene-lift: 12svh;
+  /* Lo mínimo que mide un control que se toca. */
+  --target-min: 1.5rem;
+
+  /* Movimiento de la interfaz. El del lienzo está en `lib/choreography.ts`. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --time-quick: 0.2s;
+  --time-base: 0.3s;
+  --time-slow: 0.6s;
+  /* `scripts/hero.ts` espera a que acabe para volver a medir el texto. */
+  --time-scene: 1s;
+  /* Lo que espera cada pieza a la anterior cuando entran por turnos. */
+  --stagger: 70ms;
+  --stagger-tight: 30ms;
 }

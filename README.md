@@ -1,41 +1,45 @@
-<!-- TODO: assets/banner.svg, cuando Luis elija la idea de las dos escenas. -->
+<p align="center">
+  <a href="https://neobmo.github.io/">
+    <img src="assets/banner.svg" width="100%" alt="El logo de NeoBmo, una barra inclinada, una barra recta y un círculo, escrito con caracteres blancos sobre negro. Cada pocos segundos sus caracteres salen disparados y el logo se rehace.">
+  </a>
+</p>
 
 # NeoBmo
 
-**Mi portafolio: un montón de caracteres sueltos que se ordenan hasta formar *La noche estrellada*.**
-
 [Recórrelo en vivo](https://neobmo.github.io/)
 
-<img src="assets/portada.webp" width="100%" alt="Portada del sitio: La noche estrellada de Van Gogh dibujada con caracteres de colores sobre fondo negro, con la luna arriba a la derecha y el ciprés a la izquierda.">
+Soy Luis Rodríguez, desarrollador web. Convierto ideas y procesos manuales en herramientas web
+simples, que la gente entiende y usa.
 
-NeoBmo es mi marca; yo soy Luis Rodríguez, desarrollador web. Aquí cuento quién soy, qué he
-construido y cómo trabajo con IA. No es una plantilla: el dibujo, el movimiento y los textos se
-hicieron para este sitio.
+Este es mi portafolio: quién soy, qué he construido y cómo trabajo con IA. El dibujo, el
+movimiento y los textos se hicieron para este sitio.
 
-<!-- TODO: por qué existe. Falta que Luis cuente qué quería probar y por qué esta pintura. -->
+## Con qué está hecho
 
-## Cómo se recorre
+| Tecnología | Para qué |
+|---|---|
+| [Astro](https://astro.build) 7 | Convierte los textos en páginas HTML ya listas |
+| TypeScript | El motor del dibujo, la intro, las paradas y las ventanas de lectura |
+| WebGL | Dibuja miles de caracteres por fotograma; si no está, los dibuja Canvas 2D |
+| CSS | La interfaz, con sus valores reunidos en `tokens.css` |
+| Service worker | Guarda lo ya descargado para la segunda visita |
+| GitHub Actions y Pages | Compilan y publican cada cambio |
 
-1. El caos forma la pintura, carácter por carácter.
-2. La pintura se deshace en el logo, `\|°`, y un saludo se escribe solo.
-3. El logo se suelta en un ruido de caracteres que te acompaña toda la página.
-4. En cada parada, ese ruido dibuja algo: un cuaderno para el blog, un libro de cuentas para
-   Cuadre, una escalera para lo que voy aprendiendo.
-
-No hace falta arrastrar la página: un gesto pequeño te lleva a la parada siguiente. Los
-caracteres responden al ratón, al dedo y a los clics.
+En el navegador no hay ninguna librería ajena: todo el JavaScript de la portada pesa unos 21 KB
+comprimido.
 
 ## Las decisiones
 
-- **Un solo dibujo para toda la página.** Hay un lienzo fijo detrás del contenido, y un número
-  le dice qué formar: 0 es la pintura, 1 el logo, 2 el ruido y desde ahí, una figura por parada.
-  Así nada se corta entre una escena y otra.
-- **El equipo del visitante manda.** Durante la intro, el lienzo mide si el equipo llega; si no,
-  usa menos caracteres y más grandes. En reposo no dibuja nada.
+- **Cada carácter hace de pincelada.** La pintura de la portada se divide en celdas. La luz de cada una decide
+  cuánto llena su carácter, de `.` a `@`. En los tonos medios manda la dirección de la pincelada,
+  que elige entre `-`, `/`, `|` y `\`.
+- **Un solo dibujo para toda la página.** Los mismos caracteres pasan de una figura a otra desde
+  donde estén: nada se corta entre una escena y la siguiente.
+- **El equipo del visitante manda.** El lienzo mide si el equipo llega; si no, dibuja menos
+  caracteres. En el nivel más bajo son más grandes y, si nadie los toca, se detienen.
+- **La segunda visita no descarga lo que ya tiene.** Y la portada abre sin conexión.
 - **El contenido no depende de la animación.** Sin JavaScript, los textos y los enlaces siguen
   ahí. Si tu sistema pide menos movimiento, ves la pintura quieta y la página se desplaza normal.
-- **Sin librerías de interfaz ni de animación.** Astro genera las páginas; el lienzo es
-  TypeScript y WebGL escritos para este sitio, con Canvas 2D de respaldo.
 
 ## Pruébalo
 
@@ -56,11 +60,11 @@ Abre `http://localhost:4321`.
 | `npm run build` | Revisa los tipos y genera el sitio en `dist/` |
 | `npm run preview` | Sirve lo que generó `build` |
 | `npm run check` | Solo la revisión de tipos |
-| `npm run prepare:painting <imagen>` | Prepara la pintura completa y la composición para teléfonos |
-| `npm run prepare:share` | Regenera la imagen que se ve al compartir el enlace |
 
 No hay tests automáticos. Cada cambio se comprueba con `npm run build` y en un navegador real:
 escritorio, móvil y con movimiento reducido.
+
+Antes de cambiar un color, un tamaño o un tiempo, mira el [manual de diseño](docs/design.md).
 
 <details>
 <summary>Cambiar los textos</summary>
@@ -77,6 +81,17 @@ Una sección o un proyecto aparece en cuanto existe su archivo. Los campos está
 </details>
 
 <details>
+<summary>Regenerar las imágenes</summary>
+
+| Comando | Qué hace |
+|---|---|
+| `npm run prepare:painting <imagen>` | Prepara la pintura completa y la composición para teléfonos |
+| `npm run prepare:share` | La imagen que se ve al compartir el enlace |
+| `npm run prepare:banner` | El banner de este README |
+
+</details>
+
+<details>
 <summary>Estructura del proyecto</summary>
 
 | Ruta | Contenido |
@@ -88,7 +103,8 @@ Una sección o un proyecto aparece en cuanto existe su archivo. Los campos está
 | `src/scripts/` | Lo que corre en el navegador: la intro, las paradas y las ventanas de lectura |
 | `src/styles/` | Colores, medidas y estilos |
 | `src/assets/`, `public/` | Pintura, fuente, logo, retrato e icono |
-| `scripts/` | Preparación de la pintura y de la imagen para compartir |
+| `docs/` | El manual de diseño |
+| `scripts/` | Preparación de la pintura, del banner y de la imagen para compartir |
 
 </details>
 

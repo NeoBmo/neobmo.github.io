@@ -60,13 +60,13 @@ const stops = [
     list-style: none;
   }
 
-  /* El carácter es pequeño, pero el área que se toca no baja de 24 px. */
+  /* El carácter es pequeño, pero el área que se toca no baja de `--target-min`. */
   a {
     position: relative;
     display: grid;
     place-items: center;
-    width: max(var(--space-gutter), 1.5rem);
-    height: 1.5rem;
+    width: max(var(--space-gutter), var(--target-min));
+    height: var(--target-min);
     color: var(--color-dim);
     text-decoration: none;
   }
@@ -116,9 +116,9 @@ const stops = [
     opacity: 0;
     transform: translateX(-0.8em);
     transition:
-      opacity 0.3s var(--ease-out),
-      transform 0.3s var(--ease-out);
-    transition-delay: calc(var(--order) * 30ms);
+      opacity var(--time-base) var(--ease-out),
+      transform var(--time-base) var(--ease-out);
+    transition-delay: calc(var(--order) * var(--stagger-tight));
   }
 
   .waypoints[data-enhanced]:not([data-awake]):not(:focus-within) {
