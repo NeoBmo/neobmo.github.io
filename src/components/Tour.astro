@@ -119,8 +119,10 @@ const more = await Promise.all(
   }
 
   @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    /* Las paradas son los momentos: con otra aquí, al redimensionar se volvería al primero. */
     .tour {
       padding: 0;
+      scroll-snap-align: none;
     }
 
     .tour__stage {

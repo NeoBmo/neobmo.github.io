@@ -167,13 +167,17 @@ export const SYMBOL_PLACES: Partial<Record<SymbolName, SymbolPlace>> = {
     chance(row, col, 2) * area.cols - area.cols / 2 + LOCK[0].length / 2,
   ],
   // Un golpe por la derecha: lo cercano sale despedido, sin pasar del suelo, y el resto aguanta.
-  "lock-broken": (row, col) => {
+  "lock-broken": (row, col, area) => {
     const away = fromBlow(row, col);
     if (away > BLOW.reach) return [row, col];
     const push = 2 + (BLOW.reach - away) * (0.5 + chance(row, col, 3));
     const angle = Math.atan2((row - BLOW.row) * 2, col - BLOW.col + 3) + (chance(row, col, 4) - 0.5) * 0.9;
     const floor = LOCK.length - 1;
-    return [Math.min(row + (Math.sin(angle) * push) / 2, floor), col + Math.cos(angle) * push];
+    const wall = (area.cols + LOCK[0].length) / 2 - 1;
+    return [
+      Math.min(row + (Math.sin(angle) * push) / 2, floor),
+      Math.min(col + Math.cos(angle) * push, wall),
+    ];
   },
 };
 
