@@ -25,7 +25,7 @@ movimiento y los textos se hicieron para este sitio. Es el séptimo que hago; es
 | Service worker | Guarda lo ya descargado para la segunda visita |
 | GitHub Actions y Pages | Compilan y publican cada cambio |
 
-En el navegador no hay ninguna librería ajena: todo el JavaScript de la portada pesa unos 21 KB
+En el navegador no hay ninguna librería ajena: todo el JavaScript de la portada pesa unos 26 KB
 comprimido.
 
 ## La filosofía
