@@ -1,7 +1,7 @@
 import logoUrl from "../assets/logo.svg?url";
 import { loadImageField, type ImageField } from "../lib/ascii/image-field";
 import { PAINTINGS, PHONE_QUERY, PORTRAIT_QUERY } from "../lib/painting";
-import { CALM_STRIDE, Convergence, type Painting } from "../lib/ascii/convergence";
+import { CALM_STRIDE, Convergence, type Painting, type View } from "../lib/ascii/convergence";
 import { clamp, easeInOutCubic, lerp, smoothstep } from "../lib/ascii/math";
 import {
   AMBIENT_FRAME_MS,
@@ -243,16 +243,20 @@ export async function mountHero() {
     drawnLeanY = leanY;
     drawnStirred = force > 0 || sway !== 0 || scene.restless;
     scene.dim(reducedMotion.matches ? 1 : lerp(1, portrait.matches ? PORTRAIT_HORIZON_ALPHA : HORIZON_ALPHA, veil));
-    if (reducedMotion.matches) return scene.render(elapsed, true);
+    if (reducedMotion.matches) return scene.render({ scene: "painting", dissolve: 0 }, elapsed, true);
     scene.disturb(pointerX, pointerY, force, sway, seconds);
     scene.drift(window.scrollY);
     scene.loosen(loose);
     scene.lean(leanX, leanY);
-    // Desde el logo mandan las figuras, con el ruido de fondo alrededor.
-    if (position >= 1 && shown > 0) scene.renderGallery(elapsed, shown);
-    else if (position >= 2) scene.renderFormation(cast.from, cast.to, cast.mix, elapsed);
-    else if (position >= 1) scene.renderFormation(0, ONLY_NOISE, position - 1, elapsed);
-    else scene.render(elapsed, false, position);
+    scene.render(view(), elapsed);
+  };
+
+  /** Qué se ve ahora: tras la intro mandan las figuras, salvo en la parada de la pintura. */
+  const view = (): View => {
+    if (position < 1) return { scene: "painting", dissolve: position };
+    if (shown > 0) return { scene: "gallery", emerge: shown };
+    if (position < 2) return { scene: "figures", from: 0, to: ONLY_NOISE, mix: position - 1 };
+    return { scene: "figures", from: cast.from, to: cast.to, mix: cast.mix };
   };
 
   const layout = async () => {
