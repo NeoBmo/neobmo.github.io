@@ -727,6 +727,9 @@ export async function mountHero() {
       setStage("");
     }
     if (ready) draw();
+    // El hueco de las figuras solo existe con movimiento: hay que medirlo otra vez.
+    laidOut = "";
+    layout();
     play();
   });
 

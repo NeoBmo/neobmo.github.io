@@ -492,8 +492,9 @@ export class Convergence {
   }
 
   /**
-   * Dibuja un fotograma. Es el único bucle del motor: `pose` dice dónde va cada carácter
-   * según lo que se vea, y lo demás (relevo, inclinación, imán) es igual para todos.
+   * Dibuja un fotograma. Es el único bucle del motor: `poseIntro`, `poseGallery` y
+   * `poseFigure` dicen dónde va cada carácter; lo demás (relevo, inclinación, imán) es
+   * igual para todos.
    * `still` la deja quieta, con la pintura ya formada.
    */
   render(view: View, time: number, still = false) {
@@ -514,7 +515,7 @@ export class Convergence {
             : this.poseFigure(n, k, view.mix, time);
       if (!seen) continue;
 
-      this.carryOn(n);
+      if (!still) this.carryOn(n);
       let alpha = this.poseAlpha;
       if (alpha < 0.01) continue;
       let x = this.poseX + this.shapeLeanX * this.poseLean;

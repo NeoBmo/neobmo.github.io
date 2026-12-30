@@ -12,10 +12,15 @@ export function mountScenes() {
 
   const watcher = new IntersectionObserver(
     (entries) => {
-      for (const entry of entries) {
-        entry.target.toggleAttribute("data-present", entry.intersectionRatio >= PRESENT);
-        // La que ya se pasó espera arriba: al volver, su texto llega desde ese lado.
-        entry.target.toggleAttribute("data-passed", entry.boundingClientRect.top < 0);
+      const crossed = new Set(entries.map(({ target }) => target));
+      // Las que ya se pasaron esperan arriba: al volver, su texto llega desde ese lado. Se
+      // miran todas las que no se ven, porque un salto no avisa de las que deja en medio.
+      for (const scene of scenes) {
+        if (scene.hasAttribute("data-present") && !crossed.has(scene)) continue;
+        scene.toggleAttribute("data-passed", scene.getBoundingClientRect().top < 0);
+      }
+      for (const { target, intersectionRatio } of entries) {
+        target.toggleAttribute("data-present", intersectionRatio >= PRESENT);
       }
     },
     { threshold: PRESENT },

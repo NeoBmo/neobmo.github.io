@@ -255,7 +255,7 @@ a[data-sheet]::after {
 }
 
 /* Sin lienzo animado, o impreso, no hay figura que esperar. */
-@media print, (prefers-reduced-motion: reduce) {
+@media print, (scripting: none), (prefers-reduced-motion: reduce) {
   .scene__figure {
     display: none;
   }
