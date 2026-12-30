@@ -378,9 +378,8 @@ export async function mountHero() {
     // Solo ahora la intro puede arrancar: hasta aquí, el seguro del script en línea
     // sigue vigente y abre la página si la pintura no llega o algo falla.
     root.dataset.hero = "";
-    // Si el seguro ya la abrió, la intro no vuelve a cerrarla: se da por vista.
-    if (!reducedMotion.matches && !root.dataset.stage) {
-      // Sin `data-stage` el hero no ocupa sitio: no hay parada ni bajada.
+    // Si la abrió el seguro, o se llegó a una sección concreta, la intro se da por vista.
+    if (!reducedMotion.matches && root.dataset.stage !== "intro") {
       stage = "open";
       elapsed = arrivalEnd;
       finishTyping();
