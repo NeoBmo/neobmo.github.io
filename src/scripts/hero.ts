@@ -70,7 +70,7 @@ const FIRST_SYMBOL = 2;
 const HURRY_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
 /** Zonas de texto que el ruido de fondo respeta a la vez: las escenas en pantalla. */
-const MAX_CALM = 3;
+const MAX_CALM = 48;
 /** Con la ventana de lectura más ancha que esto, el lienzo apenas asoma y descansa. */
 const SHEET_FULL = 0.9;
 
@@ -89,6 +89,37 @@ async function paintingFor(phone: boolean): Promise<Painting> {
     fields.set(url, field);
   }
   return { field: await fields.get(url)!, fit };
+}
+
+/** La parada de un momento del recorrido, si se cuenta por paradas y no como una lista. */
+function beatOf(text: HTMLElement) {
+  const tour = text.closest("[data-tour]");
+  const index = [...(tour?.querySelectorAll("[data-moment]") ?? [])].indexOf(text);
+  const beat = tour?.querySelectorAll<HTMLElement>("[data-beat]")[index];
+  return beat?.offsetHeight ? beat : undefined;
+}
+
+const line = document.createRange();
+
+/**
+ * Los renglones que ocupa el texto de una escena, sin contar su ventana de lectura. Entra
+ * deslizándose: se mide dónde acabará cada pieza, y no dónde va en ese momento.
+ */
+function* linesOf(text: HTMLElement) {
+  const block = text.querySelector(".scene__body, .panel") ?? text;
+  for (const piece of block.children) {
+    if (piece instanceof HTMLDialogElement) continue;
+    // El saludo es la excepción: durante la intro espera de verdad en otro sitio.
+    const slide = piece.matches("[data-opening]") ? 0 : new DOMMatrix(getComputedStyle(piece).transform).m42;
+    const words = document.createTreeWalker(piece, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) {
+      line.selectNodeContents(words.currentNode);
+      for (const { left, top, right, bottom } of line.getClientRects()) {
+        // Los espacios entre etiquetas y el texto solo para lectores de pantalla no ocupan sitio.
+        if (right - left > 1 && bottom - top > 1) yield [left, top - slide, right, bottom - slide];
+      }
+    }
+  }
 }
 
 export async function mountHero() {
@@ -179,8 +210,11 @@ export async function mountHero() {
   let figure = ONLY_NOISE;
   let drawnMix = 1;
   // El texto de cada escena: donde está, el ruido de fondo se apaga.
-  const texts = [...document.querySelectorAll<HTMLElement>(".scene, [data-calm]")];
-  const range = document.createRange();
+  const texts = [...document.querySelectorAll<HTMLElement>(".scene, [data-calm]")].map((text) => ({
+    text,
+    // De qué depende que se esté viendo: en el recorrido, del momento al que pertenece.
+    anchor: beatOf(text) ?? text.closest<HTMLElement>("[data-tour]") ?? text,
+  }));
   const zones = new Float32Array(MAX_CALM * CALM_STRIDE);
   // El ruido se mueve solo: si nadie hace nada, se dibuja despacio.
   let lastDraw = 0;
@@ -535,26 +569,20 @@ export async function mountHero() {
       return scene.calm(zones, 1);
     }
     let count = 0;
-    for (const text of texts) {
-      if (count === MAX_CALM) break;
+    for (const { text, anchor } of texts) {
       const box = text.getBoundingClientRect();
       if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
-      // El contenido y no la caja: una escena ocupa la pantalla, su texto no.
-      range.selectNodeContents(text.querySelector(".scene__body") ?? text);
-      // Su ventana de lectura va al final y no cuenta: al cerrarse aún ocupa sitio.
-      const own = text.querySelector(":scope > dialog");
-      if (own && range.intersectsNode(own)) range.setEndBefore(own);
-      const { left, top, right, bottom } = range.getBoundingClientRect();
-      if (right <= left || bottom <= top) continue;
-      zones[count * CALM_STRIDE] = left;
-      zones[count * CALM_STRIDE + 1] = top;
-      zones[count * CALM_STRIDE + 2] = right;
-      zones[count * CALM_STRIDE + 3] = bottom;
       // El caos solo le abre sitio al texto cuando está llegando.
-      const whole = text.closest("[data-tour]")?.getBoundingClientRect() ?? box;
+      const whole = anchor.getBoundingClientRect();
       const seen = Math.min(whole.bottom, window.innerHeight) - Math.max(whole.top, 0);
-      zones[count * CALM_STRIDE + 4] = smoothstep(CALM_FROM, CALM_TO, seen / window.innerHeight);
-      count++;
+      const weight = smoothstep(CALM_FROM, CALM_TO, seen / window.innerHeight);
+      if (weight <= 0) continue;
+      // Línea a línea: la caja de un párrafo puede ir de lado a lado y dejaría una franja negra.
+      for (const rect of linesOf(text)) {
+        if (count === MAX_CALM) return scene.calm(zones, count);
+        zones.set([...rect, weight], count * CALM_STRIDE);
+        count++;
+      }
     }
     scene.calm(zones, count);
   };

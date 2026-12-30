@@ -69,8 +69,8 @@ parece a un proyecto a propósito: un proyecto enseña un resultado; el recorrid
   una frase. Es la única parada sin figura, y por eso se nota que empieza otra cosa.
 - **Después la vista se queda quieta** y cada gesto cambia la frase y la figura, siempre con los mismos
   caracteres.
-- **En pantalla va en palabras de todos los días.** Debajo, en pequeño, la palabra técnica con su
-  significado al lado (`term`): nunca sola. No es un botón; el detalle está en la ventana de lectura.
+- **En pantalla va en palabras de todos los días**, sin etiquetas ni definiciones debajo. Las palabras
+  técnicas se explican en la ventana de lectura, que acaba en un glosario.
 - **Cada acto se entiende solo**, también si se llega por un enlace sin haber visto los proyectos.
 
 La frontera entre horizontal y vertical es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque

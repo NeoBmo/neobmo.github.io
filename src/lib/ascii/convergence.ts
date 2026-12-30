@@ -140,6 +140,8 @@ const SEAM_BAND = 4;
 const SEAM_CLEAR = 0.8;
 /** Distancia, en alturas de celda, a la que el ruido se apaga junto a una zona de calma. */
 const CALM_MARGIN = 3;
+/** Lo mismo junto a los caracteres de una figura: el ruido se le acerca más que al texto. */
+const HALO_MARGIN = 2;
 /** Valores por zona en la lista que recibe `calm`: izquierda, arriba, derecha, abajo y cuánto pesa (0–1). */
 export const CALM_STRIDE = 5;
 
@@ -178,6 +180,8 @@ interface Formation {
   scale: number;
   /** Rectángulo que ocupa: izquierda, arriba, derecha y abajo. */
   box: readonly [number, number, number, number];
+  /** Su silueta, para que el ruido la rodee de cerca. Sin ella, respeta el rectángulo entero. */
+  halo?: Halo;
   /** Cuándo se traza cada posición: de 0, la primera, a 1. */
   turn: Float32Array;
   /** Parte a la que pertenece cada posición, desde 1; 0 si a ninguna. */
@@ -186,6 +190,16 @@ interface Formation {
   parts: number;
   /** Cuánto flota cada carácter alrededor de su posición, en píxeles. */
   drift: number;
+}
+
+/** Cuánto se apaga el ruido (0–1) alrededor de una figura, en una rejilla de puntos cada `step` píxeles. */
+interface Halo {
+  left: number;
+  top: number;
+  step: number;
+  cols: number;
+  rows: number;
+  quiet: Float32Array;
 }
 
 export interface ConvergenceOptions {
@@ -963,8 +977,8 @@ export class Convergence {
   private clearAt(x: number, y: number) {
     const margin = this.atlas.cellHeight * CALM_MARGIN;
     let quiet = Math.max(
-      this.leavingWeight * inside(this.leaving.box, x, y - this.leavingLift, margin),
-      this.arrivingWeight * inside(this.arriving.box, x, y - this.arrivingLift, margin),
+      this.leavingWeight * around(this.leaving, x, y - this.leavingLift, margin),
+      this.arrivingWeight * around(this.arriving, x, y - this.arrivingLift, margin),
     );
     // En el cierre, de la franja hacia abajo queda en negro: el ruido se queda arriba.
     quiet = Math.max(
@@ -980,8 +994,11 @@ export class Convergence {
     const margin = this.atlas.cellHeight * CALM_MARGIN;
     let quiet = 0;
     for (let z = 0; z < this.zoneCount * CALM_STRIDE && quiet < 1; z += CALM_STRIDE) {
-      const outside = Math.max(zones[z] - x, x - zones[z + 2], zones[z + 1] - y, y - zones[z + 3], 0);
-      quiet = Math.max(quiet, zones[z + 4] * (1 - smoothstep(0, margin, outside)));
+      const aside = Math.max(zones[z] - x, x - zones[z + 2], 0);
+      const apart = Math.max(zones[z + 1] - y, y - zones[z + 3], 0);
+      if (aside >= margin || apart >= margin) continue;
+      // En línea recta, y no por ejes: así las esquinas quedan redondas y no se ve una caja.
+      quiet = Math.max(quiet, zones[z + 4] * (1 - smoothstep(0, margin, Math.hypot(aside, apart))));
     }
     return 1 - quiet;
   }
@@ -1349,9 +1366,11 @@ export class Convergence {
 
     const turn = turnsOf(keys, size);
     const drift = floating ? this.atlas.cellHeight * AMBIENT_DRIFT : 0;
+    const shape = { x, y, size, glyph, turn, scale, part, parts: parts.length, drift };
     // El ruido se aparta del rectángulo de la figura: con la pantalla entera, no queda.
-    const box = hushing ? ([0, 0, this.width, this.height] as const) : boxOf(x, y, size);
-    return { x, y, size, glyph, turn, scale, box, part, parts: parts.length, drift };
+    if (hushing) return { ...shape, box: [0, 0, this.width, this.height] };
+    const box = boxOf(x, y, size);
+    return { ...shape, box, halo: haloOf(shape, box, this.atlas.cellHeight) };
   }
 
   /** Convierte en celdas lo que `draw` pinta en una capa del tamaño de la figura. */
@@ -1499,6 +1518,47 @@ function boxOf(x: Float32Array, y: Float32Array, size: number): Formation["box"]
     bottom = Math.max(bottom, y[j]);
   }
   return [left, top, right, bottom];
+}
+
+/** Silueta de una figura: cada carácter apaga un círculo, y entre todos la cubren sin huecos. */
+function haloOf(
+  { x, y, size, scale }: Pick<Formation, "x" | "y" | "size" | "scale">,
+  box: Formation["box"],
+  cellHeight: number,
+): Halo | undefined {
+  if (size < 1) return undefined;
+  // Hasta aquí llega el carácter siguiente: entre dos vecinos no puede colarse el ruido.
+  const core = cellHeight * scale * 0.75;
+  const reach = core + cellHeight * HALO_MARGIN;
+  const step = cellHeight / 2;
+  const left = box[0] - reach;
+  const top = box[1] - reach;
+  const cols = Math.ceil((box[2] + reach - left) / step) + 1;
+  const rows = Math.ceil((box[3] + reach - top) / step) + 1;
+  const quiet = new Float32Array(cols * rows);
+  for (let j = 0; j < size; j++) {
+    const fromCol = Math.max(0, Math.floor((x[j] - reach - left) / step));
+    const toCol = Math.min(cols - 1, Math.ceil((x[j] + reach - left) / step));
+    const fromRow = Math.max(0, Math.floor((y[j] - reach - top) / step));
+    const toRow = Math.min(rows - 1, Math.ceil((y[j] + reach - top) / step));
+    for (let row = fromRow; row <= toRow; row++) {
+      for (let col = fromCol; col <= toCol; col++) {
+        const distance = Math.hypot(left + col * step - x[j], top + row * step - y[j]);
+        const at = row * cols + col;
+        quiet[at] = Math.max(quiet[at], 1 - smoothstep(core, reach, distance));
+      }
+    }
+  }
+  return { left, top, step, cols, rows, quiet };
+}
+
+/** Cuánto apaga una figura el ruido en un punto: por su silueta si la tiene, o por su rectángulo. */
+function around({ box, halo }: Formation, x: number, y: number, margin: number) {
+  if (!halo) return inside(box, x, y, margin);
+  const col = Math.round((x - halo.left) / halo.step);
+  const row = Math.round((y - halo.top) / halo.step);
+  if (col < 0 || row < 0 || col >= halo.cols || row >= halo.rows) return 0;
+  return halo.quiet[row * halo.cols + col];
 }
 
 /** De las claves de cada celda a su turno, de 0 a 1. */

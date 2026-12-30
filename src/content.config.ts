@@ -44,8 +44,6 @@ const sections = defineCollection({
         z.object({
           figure: z.enum(SYMBOL_NAMES),
           lines: z.array(z.string()),
-          /** La palabra técnica de lo que se acaba de leer, con su significado. */
-          term: z.object({ word: z.string(), meaning: z.string() }).optional(),
           /** Un entreacto: la frase sola en el centro, sin título ni figura encima. */
           pause: z.boolean().default(false),
         }),

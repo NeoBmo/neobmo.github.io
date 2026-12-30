@@ -11,69 +11,72 @@ beats:
       - Ahora, cómo lo hago.
   - figure: agent
     lines:
-      - Un chat te responde.
-      - Un agente abre tus archivos, escribe el código y lo prueba.
-    term:
-      word: agente
-      meaning: una IA que además hace
+      - Un chat te explica cómo hacerlo.
+      - Un agente entra en el proyecto y lo hace.
   - figure: sheet
     lines:
-      - "Sabe mucho, pero es su primer día: no sabe cómo trabajo."
-      - Se lo dejé por escrito.
-    term:
-      word: contexto
-      meaning: lo que la IA tiene delante
+      - Sabe programar. Lo que no sabe es cómo trabajo yo.
+      - "Así que se lo escribí: qué comprobar, qué no tocar y cuándo preguntarme."
   - figure: sizes
     lines:
-      - "La web de un club son tres archivos: se comprueba mirándola."
-      - "Una app que mueve dinero: pruebas en cada cambio y mi visto bueno."
-    term:
-      word: riesgo
-      meaning: cuánto cuesta equivocarse
+      - En la web de un club me basta con mirarla bien.
+      - Si una app mueve dinero, nada se cierra sin pruebas y sin mi aprobación.
 afterProjects: true
 order: 2
 ---
 
 ## Yo sigo al volante
 
-Un agente de IA es un modelo que, además de responder, lee archivos, ejecuta comandos y escribe código. Hacer *vibe coding* es pedirle algo y aceptar lo que devuelva sin leerlo. Yo hago lo contrario: pregunto lo que no entiendo, investigo antes de decidir y nada se da por terminado sin evidencia. La IA me ahorra el trabajo de manos, no el de pensar.
+Si has usado ChatGPT o Gemini, ya conoces un LLM: *Large Language Model*, un modelo de lenguaje grande. Leyó una cantidad enorme de texto y aprendió a predecir qué palabra viene después. Por eso suena tan seguro, también cuando se equivoca.
+
+Un agente es ese mismo modelo con manos: abre mis archivos, ejecuta comandos y escribe código.
+
+Y está el *vibe coding*, que es programar por sensaciones: pides algo, parece que funciona y lo dejas así, sin mirar qué hay dentro. Yo hago lo contrario. Pregunto lo que no entiendo, investigo antes de decidir y no doy nada por terminado sin evidencia. La IA me ahorra el trabajo de manos, no el de pensar.
 
 No es un curso: es la vitrina de qué hago y cómo lo hago, mientras sigo aprendiendo.
 
+## Si la IA lo hace todo, ¿para qué esto?
+
+Porque hace lo que le pides, y si no le cuentas nada te responde como a cualquiera. No sabe qué me importa, qué no se puede romper ni cuándo parar. Eso lo pongo yo.
+
+Así que no me adapto a la IA: la adapto a mí. Yo hago webs, y por eso le escribí que las mire a tamaño de teléfono, que las recorra con el teclado y que nada de dinero se cierre sin mi aprobación. Un científico de datos le escribiría otra cosa. El método puede ser el mismo; el criterio es de cada uno.
+
+Si aun así crees que sobra, me interesa discutirlo. El repositorio está abierto para eso.
+
 ## De la idea a la tarea
 
-Un proyecto empieza como texto: una idea, una duda, una lluvia de ideas. Antes de hacer hay que entender, así que esa lluvia se ordena hasta volverse una especificación, y la especificación, tareas puntuales que se pueden priorizar y comprobar una a una.
+Todo empieza como texto: una idea, una duda, una lluvia de ideas. Antes de programar la ordeno hasta que queda claro qué tiene que pasar, y de ahí salen tareas pequeñas, que puedo priorizar y comprobar una a una. Corregir una frase cuesta menos que corregir el código que salió de ella.
 
 ## El bucle
 
-Cada tarea recorre los mismos pasos: entender el pedido, planificar si aporta, actuar, evaluar con evidencia y cerrar. El agente puede recorrerlo solo, una y otra vez. Si la evaluación falla, se busca la causa, se ajusta y se vuelve a intentar, con un máximo de tres intentos. Al tercero, paro y decido yo.
+Cada tarea da la misma vuelta: entender qué se pide, planificar si hace falta, hacerlo, comprobarlo y cerrar. El agente puede darla solo. Si algo falla, busca la causa y lo intenta de nuevo, tres veces como mucho. A la tercera para, y decido yo.
 
-El fallo típico de un agente es declarar terminado algo que no comprobó. Por eso el criterio se fija antes de empezar y lo juzga quien no hizo el trabajo.
+El fallo típico de un agente es decirte «listo» sin haberlo comprobado. Por eso qué significa terminado se escribe antes de empezar, y lo juzga otro que no hizo el trabajo.
 
-Un modelo muy capaz no garantiza el resultado: puede quedar muy cerca o muy lejos de lo buscado. Por eso cada agente recibe una tarea acotada, y los sigo afinando.
+Un modelo muy capaz tampoco lo garantiza: puede quedar muy cerca de lo que buscaba, o muy lejos. Por eso cada agente recibe una tarea acotada, y los sigo afinando.
 
 ## Quién hace qué
 
-Una IA tiende a darte la razón. Yo no quiero un «sí» cómodo: quiero un margen enorme para ver lo malo, lo mejorable y lo que está mal. Por eso los agentes funcionan como inspectores, cada uno con una perspectiva distinta.
+Una IA tiende a darte la razón, y a mí un «sí» cómodo no me sirve. Quiero que me digan qué está mal y qué se puede mejorar. Por eso reparto el trabajo, y nadie se corrige a sí mismo.
 
-- **Yo** decido lo crucial y respondo del resultado.
-- **El coordinador**, la sesión principal del agente, afina el pedido, fija el criterio, reparte y juzga.
-- **Un implementador** ejecuta una tarea acotada y devuelve evidencia.
-- **Un revisor** con contexto limpio juzga un cambio que no escribió.
-- **Un escritor** documenta lo que existe, contrastado con el código.
-- **Las barreras**, permisos y hooks, frenan lo peligroso aunque el agente lo olvide.
+- **Yo** decido lo importante y respondo del resultado.
+- **El coordinador** es la conversación principal: afina lo que pido, reparte y juzga.
+- **El implementador** hace una sola tarea y enseña la prueba de que funciona.
+- **El revisor** mira un cambio que no escribió, sin saber cómo se llegó a él.
+- **El escritor** documenta lo que existe, con el código delante.
+- **Las barreras** frenan lo peligroso aunque el agente se olvide.
 
 ## Cada IA es distinta
 
-Con la misma configuración, cada IA me responde de otra manera. Por eso no ato una tarea a una marca: digo qué capacidad necesita. Revisar algo delicado pide la más alta; documentar, una intermedia.
+Le doy la misma configuración a dos IAs y no trabajan igual: cambia cómo me hablan y lo que encuentran. Por eso no escribo «esto lo hace tal modelo», sino qué necesita la tarea. Revisar algo delicado pide el más capaz que tenga; documentar, uno intermedio.
 
-Tampoco la más rápida es siempre la que mejor razona. El guion de esta sección lo revisó un modelo gratuito que no había visto la conversación, y encontró un fallo que la IA principal había dado por bueno. Por eso quien revisa no es quien hizo el trabajo. Es mi experiencia, no una medición.
+Rápido tampoco es lo mismo que acertado. El guion de esta sección lo revisó un modelo gratuito que no había visto la conversación, y encontró un fallo que a la IA principal se le había pasado. Es mi experiencia, no una medición.
 
 withIA no es una verdad absoluta: es lo que he aprendido hasta hoy. Lo que se puede mejorar, se mejora.
 
 ## Un caso real
 
-Una de esas barreras es un *hook*: un programa que se ejecuta antes de cada comando del agente. Impide hacer commits directos en la rama principal, pero también bloqueaba comandos inofensivos que solo mencionaban un commit.
+Una de esas barreras es un *hook*: un programa que mira cada comando antes de que se ejecute. Este impide guardar cambios directamente en la rama principal, la que se publica. El problema: también bloqueaba comandos inofensivos que solo mencionaban un commit.
 
 1. **Un agente lo arregló.** Dejó de mirar lo que iba entre comillas y la falsa alarma desapareció.
 2. **Otro lo revisó sin saber cómo se hizo.** Comparó la versión nueva con la anterior en un repositorio desechable. Un commit escrito dentro de otro comando antes se bloqueaba y ahora pasaba.

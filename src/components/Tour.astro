@@ -27,18 +27,13 @@ const more = await Promise.all(
       {data.kicker && <p class="scene__note">{data.kicker}</p>}
       <h2 id={`${id}-title`}>{data.title}</h2>
     </header>
-    <ol class="tour__story" role="list" data-calm>
+    <ol class="tour__story" role="list">
       {
-        data.beats.map(({ lines, term, pause }, index) => (
-          <li class:list={["tour__moment", { "tour__moment--pause": pause }]} data-moment>
+        data.beats.map(({ lines, pause }, index) => (
+          <li class:list={["tour__moment", { "tour__moment--pause": pause }]} data-moment data-calm>
             {lines.map((line) => (
               <p>{line}</p>
             ))}
-            {term && (
-              <p class="tour__term">
-                <dfn>{term.word}</dfn>: {term.meaning}
-              </p>
-            )}
             {index === data.beats.length - 1 && (
               <p class="scene__links">
                 {data.repo && (
@@ -117,18 +112,6 @@ const more = await Promise.all(
   .tour__moment .scene__links {
     justify-content: center;
     margin-top: 1.4em;
-  }
-
-  .tour__moment .tour__term {
-    margin-top: 1em;
-    font-size: var(--text-sm);
-    color: var(--color-dim);
-  }
-
-  .tour__term dfn {
-    font-style: normal;
-    font-weight: 600;
-    color: var(--color-signal);
   }
 
   .tour__beat {
