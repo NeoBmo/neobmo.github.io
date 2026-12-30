@@ -38,8 +38,10 @@ const sections = defineCollection({
     /** Etiqueta breve sobre el título. */
     kicker: z.string().optional(),
     repo: z.url().optional(),
-    /** Figura que forman los caracteres del lienzo al llegar a la sección. */
-    symbol: z.enum(SYMBOL_NAMES).optional(),
+    /** Un caso contado momento a momento: la figura de cada uno y lo que se lee debajo. */
+    beats: z.array(z.object({ figure: z.enum(SYMBOL_NAMES), lines: z.array(z.string()) })).default([]),
+    /** Sección en cuya ventana de lectura va esta: no tiene escena propia. */
+    partOf: z.string().optional(),
     /**
      * Lo que escribe la terminal al acabar la intro, toma a toma: de una a la
      * siguiente borra hasta lo que comparten. La última queda como título.

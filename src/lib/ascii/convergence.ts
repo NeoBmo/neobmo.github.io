@@ -157,6 +157,10 @@ export interface SymbolArt {
   parts?: readonly (readonly [number, number, number])[];
   /** Orden del trazo de cada celda; sin él, como se lee. */
   trace?: (row: number, col: number, rows: number, cols: number, char: string) => number;
+  /** Dónde va cada celda, si no es en su sitio: `area` es el hueco, medido en celdas. */
+  place?: (row: number, col: number, area: { rows: number; cols: number }) => readonly [number, number];
+  /** Si flota mientras se mira, como el ruido. */
+  floating?: boolean;
   /** Hueco que le reserva la página, en píxeles y con su escena encajada: va en el centro. */
   slot: { left: number; top: number; width: number; height: number };
 }
@@ -178,6 +182,8 @@ interface Formation {
   part: Uint8Array;
   /** Cuántas partes tiene. */
   parts: number;
+  /** Cuánto flota cada carácter alrededor de su posición, en píxeles. */
+  drift: number;
 }
 
 export interface ConvergenceOptions {
@@ -737,9 +743,20 @@ export class Convergence {
       this.poseAlpha = 0;
     }
 
-    if (this.loose > 0 && (leaves || arrives)) this.letGo(n, lives, time);
+    if (leaves || arrives) {
+      this.float(n, lerp(leaves ? leaving.drift : 0, arrives ? arriving.drift : 0, mix), time);
+      if (this.loose > 0) this.letGo(n, lives, time);
+    }
     this.poseLean = 1 - this.poseWild;
     return true;
+  }
+
+  /** Mece al carácter `n` de una figura que flota, hasta `reach` píxeles. */
+  private float(n: number, reach: number, time: number) {
+    if (reach <= 0) return;
+    const seed = this.noise[n];
+    this.poseX += Math.sin(time * (0.3 + seed * 0.5) + seed * 40) * reach;
+    this.poseY += Math.cos(time * (0.25 + seed * 0.4) + seed * 71) * reach;
   }
 
   /** Suelta en el ruido al carácter `n` de una figura, según lo suelta que esté (`loosen`). */
@@ -1280,7 +1297,7 @@ export class Convergence {
 
   /** Convierte un dibujo de arte ASCII en figura: cada carácter ocupa su celda. */
   private artFormation(
-    { art, slot, parts = [], trace = (row, col) => row * 1000 + col }: SymbolArt,
+    { art, slot, parts = [], trace = (row, col) => row * 1000 + col, place, floating }: SymbolArt,
     pixelRatio: number,
   ): Formation {
     const { count } = this;
@@ -1310,14 +1327,16 @@ export class Convergence {
     const glyph = new Uint8Array(count);
     const part = new Uint8Array(count);
     const keys = new Float32Array(count);
+    const area = { rows: slot.height / cellHeight, cols: slot.width / cellWidth };
     let size = 0;
 
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < art[row].length && size < count; col++) {
         const index = GLYPHS.indexOf(art[row][col]);
         if (index < 0) continue;
-        x[size] = left + (col + 0.5) * cellWidth;
-        y[size] = top + (row + 0.5) * cellHeight;
+        const [atRow, atCol] = place?.(row, col, area) ?? [row, col];
+        x[size] = left + (atCol + 0.5) * cellWidth;
+        y[size] = top + (atRow + 0.5) * cellHeight;
         glyph[size] = index;
         keys[size] = trace(row, col, rows, cols, art[row][col]);
         part[size] =
@@ -1327,7 +1346,8 @@ export class Convergence {
     }
 
     const turn = turnsOf(keys, size);
-    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part, parts: parts.length };
+    const drift = floating ? this.atlas.cellHeight * AMBIENT_DRIFT : 0;
+    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part, parts: parts.length, drift };
   }
 
   /** Convierte en celdas lo que `draw` pinta en una capa del tamaño de la figura. */
@@ -1374,7 +1394,7 @@ export class Convergence {
     }
 
     const turn = turnsOf(keys, size);
-    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part: new Uint8Array(count), parts: 0 };
+    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part: new Uint8Array(count), parts: 0, drift: 0 };
   }
 
   /** Deja en `poseX`/`poseY` el punto del viaje de la pintura al logo. */
@@ -1458,6 +1478,7 @@ const emptyFormation = (): Formation => ({
   box: NO_BOX,
   part: new Uint8Array(0),
   parts: 0,
+  drift: 0,
 });
 
 /** Rectángulo que ocupan las primeras `size` posiciones. */

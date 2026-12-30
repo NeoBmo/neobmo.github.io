@@ -41,6 +41,8 @@ export function mountRails() {
   // Se miden en cada gesto: la altura de la página cambia con la ventana.
   const stops = (): Stop[] =>
     marks
+      // Lo que no se muestra no es una parada.
+      .filter((mark) => mark.offsetHeight > 0)
       .map((mark) => {
         const rect = mark.getBoundingClientRect();
         const top = Math.round(rect.top + scrollY);

@@ -2,6 +2,7 @@
 import { getCollection, render } from "astro:content";
 import { Image } from "astro:assets";
 import Sheet from "./Sheet.astro";
+import Tour from "./Tour.astro";
 import logoUrl from "../assets/logo.svg?url";
 import { href, isProfile } from "../lib/url";
 import { NOISE } from "../lib/ascii/glyphs";
@@ -12,18 +13,12 @@ interface Props {
 }
 
 const { afterProjects = false } = Astro.props;
-const entries = (await getCollection("sections"))
-  .filter(({ data }) => data.afterProjects === afterProjects)
-  .sort((a, b) => a.data.order - b.data.order);
+const all = (await getCollection("sections")).sort((a, b) => a.data.order - b.data.order);
+const entries = all.filter(({ data }) => data.afterProjects === afterProjects && !data.partOf);
 // El texto completo de cada sección va en la portada, en su ventana de lectura.
 const sections = await Promise.all(
   entries.map(async (entry) => ({ ...entry, Content: (await render(entry)).Content })),
 );
-// Texto y figura cambian de lado en cada escena, siguiendo a los proyectos.
-const symbolic = [
-  ...(await getCollection("projects")).map(({ id }) => id),
-  ...sections.filter(({ data }) => data.symbol).map(({ id }) => id),
-];
 const year = new Date().getFullYear();
 
 /**
@@ -43,8 +38,12 @@ const photoNoise = staticNoise(13, 26, 0.2);
 ---
 
 {
-  sections.map(({ id, data, body, Content }) => {
-    const flip = data.symbol && symbolic.indexOf(id) % 2 === 1;
+  sections.map(({ Content, ...section }) => {
+    const { id, data, body } = section;
+    if (data.beats.length > 0) {
+      return <Tour section={section} chapters={all.filter(({ data }) => data.partOf === id)} />;
+    }
+
     // Solo las secciones con cuerpo tienen algo más que leer.
     const more = body?.trim() && (
       <a href={href(id)} aria-label={`Continuar leyendo: ${data.title}`} data-sheet={`leer-${id}`}>
@@ -56,22 +55,12 @@ const photoNoise = staticNoise(13, 26, 0.2);
       <section
         class:list={["scene", data.finale ? "finale" : "reading"]}
         id={id}
-        data-symbol={data.symbol}
-        data-flip={flip ? "" : undefined}
         data-finale={data.finale ? "" : undefined}
         aria-labelledby={`${id}-title`}
       >
         {data.finale && <img class="finale__mark" src={logoUrl} alt="" width="500" height="500" />}
         <div
-          class={
-            data.finale
-              ? "panel"
-              : data.symbol
-                ? "scene__body"
-                : data.greeting.length > 0
-                  ? "opening"
-                  : "plain"
-          }
+          class={data.finale ? "panel" : data.greeting.length > 0 ? "opening" : "plain"}
           data-opening={data.greeting.length > 0 ? "" : undefined}
         >
           {data.greeting.length > 0 && (
@@ -96,18 +85,7 @@ const photoNoise = staticNoise(13, 26, 0.2);
               ))}
             </ul>
           )}
-          {data.symbol ? (
-            <p class="scene__links">
-              {data.repo && (
-                <a href={data.repo} aria-label={`Ver el repositorio de ${data.title}`}>
-                  Ver repositorio
-                </a>
-              )}
-              {more}
-            </p>
-          ) : (
-            more
-          )}
+          {more}
           {/* Solo aparece donde el teléfono exige pedir permiso para saber su inclinación. */}
           {data.greeting.length > 0 && (
             <button class="tilt" type="button" hidden data-tilt>
@@ -120,7 +98,6 @@ const photoNoise = staticNoise(13, 26, 0.2);
             </footer>
           )}
         </div>
-        {data.symbol && <div class="scene__figure" aria-hidden="true"></div>}
         {more && (
           <Sheet id={`leer-${id}`} title={data.title}>
             {data.portrait && (
@@ -146,7 +123,7 @@ const photoNoise = staticNoise(13, 26, 0.2);
 }
 
 <style>
-  /* Sin símbolo, el contenedor no cuenta: el texto se coloca como antes de las escenas. */
+  /* El contenedor no cuenta: el texto se coloca como si no estuviera. */
   .plain {
     display: contents;
   }
@@ -225,10 +202,8 @@ const photoNoise = staticNoise(13, 26, 0.2);
     }
   }
 
-  /* Solo en las escenas con símbolo o panel: las demás conservan el título de siempre. */
-  .scene__body h2,
   .panel h2 {
-    margin: 0.3em 0 0.4em;
+    margin: 0 0 0.4em;
     font-size: var(--text-lg);
     line-height: 1.2;
   }
@@ -268,10 +243,6 @@ const photoNoise = staticNoise(13, 26, 0.2);
 
   .panel {
     max-width: var(--measure-panel);
-  }
-
-  .panel h2 {
-    margin-top: 0;
   }
 
   .contact {

@@ -42,7 +42,14 @@ import { Cast } from "../lib/cast";
 import { firstLevel, levelNamed, LEVELS, rememberedLevel, rememberLevel } from "../lib/levels";
 import { Pace } from "../lib/pace";
 import { firstTakeRead, keystrokes, typedAt } from "../lib/greeting";
-import { SYMBOLS, SYMBOL_PARTS, SYMBOL_TRACES, type SymbolName } from "../lib/symbols";
+import {
+  FLOATING,
+  SYMBOLS,
+  SYMBOL_PARTS,
+  SYMBOL_PLACES,
+  SYMBOL_TRACES,
+  type SymbolName,
+} from "../lib/symbols";
 import type { Vitals } from "./demo";
 import { mountTilt } from "./tilt";
 
@@ -151,15 +158,26 @@ export async function mountHero() {
   const symbols = scenes.map((scene) => {
     const name = scene.dataset.symbol as SymbolName;
     const figure = scene.querySelector<HTMLElement>(".scene__figure");
-    return { scene, figure, art: SYMBOLS[name] ?? [], parts: SYMBOL_PARTS[name], trace: SYMBOL_TRACES[name] };
+    return {
+      scene,
+      figure,
+      art: SYMBOLS[name] ?? [],
+      parts: SYMBOL_PARTS[name],
+      trace: SYMBOL_TRACES[name],
+      place: SYMBOL_PLACES[name],
+      floating: FLOATING.has(name),
+    };
   });
+  // Lo que se desplaza con cada figura: su escena o, en un recorrido, el recorrido entero, que
+  // se queda quieto mientras cambian sus momentos.
+  const holders = scenes.map((scene) => scene.closest<HTMLElement>("[data-tour]") ?? scene);
   // Tras la intro el scroll solo elige la figura; el cambio corre con su propio reloj.
   const cast = new Cast(ONLY_NOISE, portrait.matches ? FORM_SECONDS_TALL : FORM_SECONDS);
   const lastFigure = FIRST_SYMBOL + scenes.length;
   let figure = ONLY_NOISE;
   let drawnMix = 1;
   // El texto de cada escena: donde está, el ruido de fondo se apaga.
-  const texts = [...document.querySelectorAll<HTMLElement>(".scene")];
+  const texts = [...document.querySelectorAll<HTMLElement>(".scene, [data-calm]")];
   const range = document.createRange();
   const zones = new Float32Array(MAX_CALM * CALM_STRIDE);
   // El ruido se mueve solo: si nadie hace nada, se dibuja despacio.
@@ -448,9 +466,15 @@ export async function mountHero() {
     if (shown > 0) return;
     const midway = cast.aim(figure);
     // En vertical la figura que se va ya ha salido con su texto: la nueva nace del ruido.
-    // El cierre, en cambio, siempre se arma con los caracteres de la última figura.
+    // El cierre, en cambio, siempre se arma con los caracteres de la última figura, y en un
+    // recorrido cada figura sale de la anterior.
     const reborn =
-      portrait.matches && cast.mix === 0 && cast.from >= FIRST_SYMBOL && cast.from !== lastFigure && cast.to !== lastFigure;
+      portrait.matches &&
+      cast.mix === 0 &&
+      cast.from >= FIRST_SYMBOL &&
+      cast.from !== lastFigure &&
+      cast.to !== lastFigure &&
+      holders[cast.from - FIRST_SYMBOL] !== holders[cast.to - FIRST_SYMBOL];
     if (reborn) cast.from = ONLY_NOISE;
     if (midway || reborn) scene.carryOver();
     travel();
@@ -461,7 +485,7 @@ export async function mountHero() {
   const travel = () => {
     const follow = portrait.matches ? FIGURE_FOLLOW_TALL : FIGURE_FOLLOW;
     for (const each of [cast.from, cast.to]) {
-      const box = scenes[each - FIRST_SYMBOL]?.getBoundingClientRect();
+      const box = holders[each - FIRST_SYMBOL]?.getBoundingClientRect();
       if (!box) continue;
       // Una escena más alta que la pantalla no se lleva su figura mientras se lee.
       const away = box.top > 0 ? box.top : Math.min(box.bottom - window.innerHeight, 0);
@@ -525,7 +549,8 @@ export async function mountHero() {
       zones[count * CALM_STRIDE + 2] = right;
       zones[count * CALM_STRIDE + 3] = bottom;
       // El caos solo le abre sitio al texto cuando está llegando.
-      const seen = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
+      const whole = text.closest("[data-tour]")?.getBoundingClientRect() ?? box;
+      const seen = Math.min(whole.bottom, window.innerHeight) - Math.max(whole.top, 0);
       zones[count * CALM_STRIDE + 4] = smoothstep(CALM_FROM, CALM_TO, seen / window.innerHeight);
       count++;
     }
@@ -537,15 +562,19 @@ export async function mountHero() {
     const middle = window.innerHeight / 2;
     // La primera se forma cuando está a media pantalla del centro.
     let span = window.innerHeight;
-    let above = 0;
+    let above: number | undefined;
+    let found = ONLY_NOISE;
     for (let index = 0; index < scenes.length; index++) {
       const rect = scenes[index].getBoundingClientRect();
+      // Un momento que la página no muestra (navegador sin `scripting`) no tiene figura.
+      if (rect.height === 0) continue;
       const below = rect.top + rect.height / 2 - middle;
-      if (index > 0) span = below - above;
-      if (below > span / 2) return ONLY_NOISE + index;
+      if (above !== undefined) span = below - above;
+      if (below > span / 2) return found;
       above = below;
+      found = FIRST_SYMBOL + index;
     }
-    return ONLY_NOISE + scenes.length;
+    return found;
   };
 
   /** Cambia de tramo de la intro. Al abrirse la página, el texto ya ocupa su sitio. */

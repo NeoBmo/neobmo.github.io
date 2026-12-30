@@ -61,7 +61,13 @@ Todos crecen con la pantalla. La jerarquía sale del tamaño, el peso y el gris,
 escena: los caracteres cruzan la pantalla para armar la siguiente. **En vertical**, la figura va
 arriba y el texto abajo, a `--scene-lift` del borde. El hueco de la figura es `.scene__figure`; el
 lienzo dibuja donde diga la página.
-La frontera es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque
+
+**El recorrido** ([`Tour.astro`](../src/components/Tour.astro)) cuenta un caso y no se parece a un
+proyecto a propósito: un proyecto enseña un resultado; el recorrido, cómo se llega a él. La vista se
+queda quieta y cada gesto cambia la frase y la figura, siempre con los mismos caracteres. En pantalla
+va en palabras de todos los días; los términos exactos, en su ventana de lectura.
+
+La frontera entre horizontal y vertical es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque
 CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
 
 ## La pintura

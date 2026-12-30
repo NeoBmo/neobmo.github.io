@@ -15,11 +15,14 @@ interface Props {
 
 const { section } = Astro.props;
 const { Content } = await render(section);
+const chapters = (await getCollection("sections", ({ data }) => data.partOf === section.id)).sort(
+  (a, b) => a.data.order - b.data.order,
+);
 ---
 
 <Base title={`${section.data.title} — NeoBmo`} description={section.data.summary}>
   <main class="reading">
-    <a href={href(`#${section.id}`)}>Volver</a>
+    <a href={href(`#${section.data.partOf ?? section.id}`)}>Volver</a>
     <article>
       <h1>{section.data.title}</h1>
       {
@@ -30,6 +33,17 @@ const { Content } = await render(section);
         )
       }
       <Content />
+      {
+        chapters.length > 0 && (
+          <ul>
+            {chapters.map(({ id, data }) => (
+              <li>
+                <a href={href(id)}>{data.title}</a>
+              </li>
+            ))}
+          </ul>
+        )
+      }
     </article>
   </main>
 </Base>

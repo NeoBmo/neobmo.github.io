@@ -1,0 +1,231 @@
+---
+import { render, type CollectionEntry } from "astro:content";
+import Sheet from "./Sheet.astro";
+import { href } from "../lib/url";
+
+interface Props {
+  section: CollectionEntry<"sections">;
+  /** Secciones que se leen en la misma ventana, a continuación. */
+  chapters: CollectionEntry<"sections">[];
+}
+
+const { section, chapters } = Astro.props;
+const { id, data } = section;
+const { Content } = await render(section);
+const more = await Promise.all(
+  chapters.map(async (chapter) => ({ ...chapter, Content: (await render(chapter)).Content })),
+);
+---
+
+{/*
+  Un caso contado momento a momento. La vista se queda quieta y cada gesto cambia la frase y
+  la figura; sin movimiento o sin JavaScript es una lista de párrafos.
+*/}
+<section class="tour" id={id} aria-labelledby={`${id}-title`} data-tour>
+  <div class="tour__stage">
+    <header class="tour__head" data-calm>
+      {data.kicker && <p class="scene__note">{data.kicker}</p>}
+      <h2 id={`${id}-title`}>{data.title}</h2>
+    </header>
+    <ol class="tour__story" role="list" data-calm>
+      {
+        data.beats.map(({ lines }, index) => (
+          <li class="tour__moment" data-moment>
+            {lines.map((line) => (
+              <p>{line}</p>
+            ))}
+            {index === data.beats.length - 1 && (
+              <p class="scene__links">
+                {data.repo && (
+                  <a href={data.repo} aria-label={`Ver el repositorio de ${data.title}`}>
+                    Ver repositorio
+                  </a>
+                )}
+                <a href={href(id)} aria-label={`Leer más: ${data.title}`} data-sheet={`leer-${id}`}>
+                  Leer más
+                </a>
+              </p>
+            )}
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+  {/* Una pantalla de recorrido por momento: aquí se para el scroll y se dibuja la figura. */}
+  {
+    data.beats.map(({ figure }) => (
+      <div class="tour__beat" data-beat data-stop data-symbol={figure} aria-hidden="true">
+        <div class="scene__figure" />
+      </div>
+    ))
+  }
+  <Sheet id={`leer-${id}`} title={data.title}>
+    <p>{data.summary}</p>
+    <Content />
+    {
+      more.map(({ data, Content }) => (
+        <>
+          <h2 class="sheet__title sheet__chapter">{data.title}</h2>
+          <p>{data.summary}</p>
+          <Content />
+        </>
+      ))
+    }
+  </Sheet>
+</section>
+
+<style>
+  /* También es una parada cuando se lee como lista: si no, el encaje se la saltaría. */
+  .tour {
+    position: relative;
+    min-height: 100svh;
+    padding: var(--space-gutter);
+    scroll-snap-align: start;
+  }
+
+  .tour__stage {
+    text-align: center;
+  }
+
+  .tour__head h2 {
+    margin: 0.3em 0 0;
+    font-size: var(--text-base);
+    line-height: 1.4;
+  }
+
+  .tour__story {
+    margin: 2em 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tour__moment {
+    max-width: var(--measure-panel);
+    margin: 0 auto 1.6em;
+  }
+
+  .tour__moment p {
+    margin: 0.4em 0 0;
+    text-wrap: balance;
+  }
+
+  .tour__moment .scene__links {
+    justify-content: center;
+    margin-top: 1.4em;
+  }
+
+  .tour__beat {
+    display: none;
+  }
+
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .tour {
+      padding: 0;
+    }
+
+    .tour__stage {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      height: 100svh;
+      padding-inline: var(--space-gutter);
+    }
+
+    /* El escenario no ocupa sitio en la página: el recorrido lo dan los momentos. */
+    .tour__stage + .tour__beat {
+      margin-top: -100svh;
+    }
+
+    .tour__beat {
+      position: relative;
+      display: block;
+      height: 100svh;
+    }
+
+    .tour__beat .scene__figure {
+      position: absolute;
+      top: 21svh;
+      left: 10%;
+      width: 80%;
+      height: 38svh;
+    }
+
+    .tour__head {
+      position: absolute;
+      inset: 9svh var(--space-gutter) auto;
+    }
+
+    /* Las frases ocupan el mismo sitio: solo se ve la del momento. */
+    .tour__story {
+      position: absolute;
+      inset: 65svh var(--space-gutter) auto;
+      display: grid;
+      margin: 0;
+    }
+
+    .tour__moment {
+      grid-area: 1 / 1;
+      width: 100%;
+      margin-bottom: 0;
+      font-size: var(--text-lg);
+      line-height: 1.4;
+    }
+
+    .tour__moment .scene__links {
+      font-size: var(--text-base);
+    }
+
+    /* Lo segundo se dice cuando la figura ya ha contado lo primero. */
+    .tour__moment > * {
+      transition:
+        opacity var(--time-slow) var(--ease-out),
+        transform var(--time-slow) var(--ease-out);
+      transition-delay: var(--time-base);
+    }
+
+    .tour__moment > :nth-child(n + 2) {
+      transition-delay: calc(var(--time-base) + var(--time-slow));
+    }
+
+    :global([data-reveal]) .tour__moment:not([data-present]) {
+      pointer-events: none;
+    }
+
+    :global([data-reveal]) .tour__moment:not([data-present]) > * {
+      opacity: 0;
+      transform: translateY(0.8em);
+      transition-duration: var(--time-quick);
+      transition-delay: 0s;
+    }
+
+    :global([data-reveal]) .tour__moment[data-passed]:not([data-present]) > * {
+      transform: translateY(-0.8em);
+    }
+  }
+
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 6/7) {
+    .tour__story {
+      top: 60svh;
+    }
+  }
+
+  /* Un teléfono tumbado: poca altura y mucho ancho. */
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-height: 30rem) {
+    .tour__head {
+      top: 3svh;
+    }
+
+    .tour__story {
+      top: 62svh;
+    }
+
+    .tour__moment {
+      max-width: var(--measure-reading);
+      font-size: var(--text-base);
+    }
+
+    .tour__moment .scene__links {
+      margin-top: 0.8em;
+    }
+  }
+</style>

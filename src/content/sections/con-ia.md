@@ -1,12 +1,43 @@
 ---
 title: Cómo trabajo con IA
-kicker: Método · 01/03
+kicker: Un caso real
 summary: "No es vibe coding: es delegar con método. La IA escribe; yo fijo qué significa terminado, compruebo y decido."
 repo: https://github.com/NeoBmo/withIA
-symbol: loop
+beats:
+  - figure: lock-loose
+    lines:
+      - Un seguro evita que cambie algo importante por error.
+      - Pero saltaba cuando no debía.
+  - figure: lock
+    lines:
+      - Una IA lo arregla.
+      - Parece terminado.
+  - figure: lock-broken
+    lines:
+      - Otra lo revisa sin saber cómo se hizo.
+      - "Encuentra un fallo: ahora deja pasar algo peligroso."
+  - figure: lock-tested
+    lines:
+      - Se corrige.
+      - Y se prueba de 57 maneras distintas.
+  - figure: loop
+    lines:
+      - Quien hace el trabajo no es quien lo aprueba.
+      - La IA cambia. El criterio no.
 afterProjects: true
 order: 2
 ---
+
+## El caso, con sus nombres
+
+El seguro es un *hook*: un programa que se ejecuta antes de cada comando del agente. Este impide hacer commits directos en la rama principal, pero también bloqueaba comandos inofensivos que solo mencionaban un commit.
+
+1. **Un agente lo arregló.** Dejó de mirar lo que iba entre comillas y la falsa alarma desapareció.
+2. **Otro lo revisó sin saber cómo se hizo.** Comparó la versión nueva con la anterior en un repositorio desechable. Un commit escrito dentro de otro comando antes se bloqueaba y ahora pasaba.
+3. **Se eligió el lado seguro.** En lugar de sumar excepciones, se volvió a mirar todo: bloquear de más antes que dejar pasar algo.
+4. **Se cerró con pruebas.** 57 casos y otra comprobación independiente. [Este es el cambio](https://github.com/NeoBmo/withIA/commit/cff3bc3).
+
+Sigue sin ser perfecto, y quedó escrito lo que el hook todavía no ve. La barrera de verdad es la protección de la rama en GitHub.
 
 ## Yo sigo al volante
 

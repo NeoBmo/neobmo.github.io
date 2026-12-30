@@ -2,7 +2,7 @@
 import { getCollection } from "astro:content";
 
 const byOrder = <T extends { data: { order: number } }>(a: T, b: T) => a.data.order - b.data.order;
-const sections = (await getCollection("sections")).sort(byOrder);
+const sections = (await getCollection("sections", ({ data }) => !data.partOf)).sort(byOrder);
 const projects = (await getCollection("projects")).sort(byOrder);
 const link = ({ id, data }: { id: string; data: { title: string } }) => ({
   target: id,
