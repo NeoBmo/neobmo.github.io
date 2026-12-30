@@ -76,17 +76,14 @@ a {
   }
 }
 
-/* Durante la intro la página no se desplaza: la obra se presenta sola. */
+/* Durante la intro la página no se desplaza: la obra se presenta sola. Sin encaje,
+   porque con él Chromium deja que las teclas salten de parada aunque el scroll esté
+   bloqueado, y porque tiraría de la bajada a «Sobre mí», que lleva el script. */
 html[data-stage="intro"],
 html[data-stage="greeting"],
 html[data-stage="arrival"] {
   overflow: hidden;
   touch-action: none;
-}
-
-/* La bajada a «Sobre mí» la lleva el script, fotograma a fotograma: el encaje no
-   debe tirar de ella hacia una parada a medio camino. */
-html[data-stage="arrival"] {
   scroll-snap-type: none;
 }
 

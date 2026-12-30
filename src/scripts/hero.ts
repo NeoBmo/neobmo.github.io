@@ -26,11 +26,9 @@ import {
   LEAN_RESPONSE,
   LOGO_AT,
   LOGO_HOLD,
-  MAX_RATE,
   POINTER_HOLD_MS,
   POINTER_RESPONSE,
   PORTRAIT_HORIZON_ALPHA,
-  RATE_RESPONSE,
   RELEASE_DURATION,
   REPEL_HOLD_MS,
   STAGE_RESPONSE,
@@ -65,9 +63,6 @@ const MEASURE_FROM = 1.4;
 /** Las figuras del lienzo, en orden: el logo, nada más que ruido y una por escena. */
 const ONLY_NOISE = 1;
 const FIRST_SYMBOL = 2;
-
-/** Teclas y gestos que, durante la intro, la aceleran. */
-const HURRY_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
 /** Zonas de texto que el ruido de fondo respeta a la vez: las escenas en pantalla. */
 const MAX_CALM = 48;
@@ -160,7 +155,6 @@ export async function mountHero() {
   let elapsed = 0;
   let lastFrame = 0;
   let frame = 0;
-  let rate = 1;
   // La intro corre sola: pintura, logo que se deshace en ruido y una terminal que
   // escribe. En qué tramo va lo sabe la página por `data-stage`, y el CSS decide
   // qué se ve.
@@ -192,8 +186,6 @@ export async function mountHero() {
   let drawnShown = -1;
   let typed = false;
   let stage = root.dataset.stage ?? "";
-  // Un gesto durante la intro no desplaza la página: la acelera.
-  let hurry = false;
   // Las escenas con símbolo: cada una lo anuncia en la página.
   const scenes = [...document.querySelectorAll<HTMLElement>("[data-symbol]")];
   const symbols = scenes.map((scene) => {
@@ -395,9 +387,7 @@ export async function mountHero() {
     lastFrame = now;
 
     const introRunning = elapsed < introEnd;
-    const targetRate = introRunning && hurry ? MAX_RATE : 1;
-    rate += (targetRate - rate) * Math.min(delta * RATE_RESPONSE, 1);
-    elapsed += delta * rate;
+    elapsed += delta;
 
     // La terminal escribe sola, también un poco después de abrirse la página.
     if (!typed && typing) {
@@ -715,16 +705,6 @@ export async function mountHero() {
     calm();
     play();
   }).observe(root, { attributeFilter: ["data-reading"] });
-
-  for (const type of HURRY_EVENTS) {
-    addEventListener(
-      type,
-      () => {
-        if (elapsed < introEnd) hurry = true;
-      },
-      { passive: true },
-    );
-  }
 
   // El lienzo dormido despierta también con gestos que no mueven nada en pantalla.
   const wake = () => {
