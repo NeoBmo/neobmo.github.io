@@ -328,6 +328,8 @@ export class Convergence {
   // En el entreacto no hay imán que los devuelva a su sitio: caen, y ese es su sitio.
   private readonly heap = new Heap();
   private falling = false;
+  /** El montón se ve, aunque sea de salida: solo entonces se mueve y pide dibujar. */
+  private heapInPlay = false;
   private handX = 0;
   private handY = 0;
   private handForce = 0;
@@ -496,7 +498,7 @@ export class Convergence {
 
   /** Queda desorden por reconstruir: hay que seguir dibujando a pleno ritmo. */
   get restless() {
-    return this.magnet.restless || this.heap.awake || this.carry > 0;
+    return this.magnet.restless || (this.heapInPlay && this.heap.awake) || this.carry > 0;
   }
 
   /** Inclina la escena (-1 a 1 en cada eje): cada capa se corre según su distancia. */
@@ -610,6 +612,7 @@ export class Convergence {
 
     if (view.scene !== "figures") {
       this.falling = false;
+      this.heapInPlay = false;
       this.follow(this.count);
       if (view.scene === "gallery") {
         // El color llega con la figura: mientras es ruido, apenas se tiñe.
@@ -647,7 +650,8 @@ export class Convergence {
     this.falling = this.arriving.falls === true;
     // Al irse sigue cayendo lo que estuviera en el aire, pero ya sin mano que lo lleve.
     if (this.falling) this.heap.reach(this.handX, this.handY, this.handForce);
-    if (this.falling || this.leaving.falls) this.heap.advance(this.step);
+    this.heapInPlay = this.falling || this.leaving.falls === true;
+    if (this.heapInPlay) this.heap.advance(this.step);
     return total;
   }
 
@@ -1364,6 +1368,7 @@ export class Convergence {
     const seeds = Float32Array.from(this.order, (n) => this.noise[n]);
     this.heap.reset(seeds, this.atlas.cellHeight, this.width, this.height);
     this.falling = false;
+    this.heapInPlay = false;
 
     this.formations = [
       this.logoFormation(logo, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
