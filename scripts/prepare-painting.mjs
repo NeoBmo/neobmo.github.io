@@ -24,13 +24,19 @@ const VILLAGE = { top: [0.66, 0.76], left: [0.4, 0.47] };
 
 /** Brightness of the land, the walls and the windows of the village on a phone. */
 const LAND = 0.45;
-const WALL = 2;
+const WALL = 1.8;
 const WINDOW = 2.2;
+/** What counts as a window or a wall, in the painting's own 0-255 values. */
+const YELLOW = [30, 80];
+const GREY = [0.2, 0.42];
+const LIT = [55, 105];
 /** Where that light reaches: the houses, and the steeple that rises into the sky. */
 const HOUSES = [0.765, 0.79];
-const STEEPLE = { left: 0.553, right: 0.587, top: 0.66 };
+const STEEPLE = { center: 0.57, half: [0.009, 0.018], top: [0.65, 0.68] };
 /** The land darkens gradually below the sky. */
 const HILLS = [0.64, 0.72];
+/** Outlines are thinner than a character: they are exaggerated so they survive. */
+const OUTLINE = { sigma: 7, amount: 1.1 };
 
 const PORTRAIT = { width: 480, height: 1040 };
 const FEATHER = 80;
@@ -42,10 +48,10 @@ const FEATHER = 80;
  * keeps its proportions. Later pieces with higher `weight` sit in front.
  */
 const PIECES = [
-  { name: "moon", out: [130, 0, 480, 350], center: [0.862, 0.178], height: 0.34 },
-  { name: "swirls", out: [130, 260, 480, 570], center: [0.511, 0.337], height: 0.38 },
-  { name: "village", out: [130, 480, 480, 1040], center: [0.543, 0.801], height: 0.37, lit: true },
-  { name: "cypress", out: [0, 0, 200, 1040], center: [0.2, 0.5], height: 1, weight: 3 },
+  { name: "moon", out: [130, 0, 480, 330], center: [0.862, 0.178], height: 0.32 },
+  { name: "swirls", out: [130, 235, 480, 525], center: [0.511, 0.337], height: 0.355 },
+  { name: "village", out: [130, 430, 480, 1040], center: [0.544, 0.793], height: 0.341, lit: true },
+  { name: "cypress", out: [0, 0, 190, 1040], center: [0.205, 0.5], height: 1, weight: 3 },
 ];
 
 /** The reproduction, without its canvas edge. */
@@ -53,7 +59,7 @@ async function source() {
   const { width, height } = await sharp(input).metadata();
   const left = Math.round(width * CANVAS_EDGE.left);
   const top = Math.round(height * CANVAS_EDGE.top);
-  const painted = await sharp(input)
+  return sharp(input)
     .extract({
       left,
       top,
@@ -62,7 +68,6 @@ async function source() {
     })
     .removeAlpha()
     .toBuffer();
-  return painted;
 }
 
 const raw = (image) => image.raw().toBuffer({ resolveWithObject: true });
@@ -91,23 +96,31 @@ async function lift(painted) {
  */
 async function lightBuildings(painted) {
   const { data, info } = await raw(sharp(painted).median(3));
+  const { data: around } = await raw(sharp(painted).blur(OUTLINE.sigma));
   for (let i = 0; i < data.length; i += 3) {
     const pixel = i / 3;
     const x = (pixel % info.width) / info.width;
     const y = Math.floor(pixel / info.width) / info.height;
-    const steeple = x > STEEPLE.left && x < STEEPLE.right && y > STEEPLE.top;
-    const built = steeple ? 1 : ramp(HOUSES, y);
-    const land = 1 - (1 - LAND) * (steeple ? 1 : ramp(HILLS, y));
     const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    const light = luminance(r, g, b);
     const peak = Math.max(r, g, b, 1);
-    const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const window = built * ramp([30, 80], Math.min(r, g * 1.15) - b) * ramp([60, 110], light);
-    const wall = built * (1 - ramp([0.2, 0.42], (peak - Math.min(r, g, b)) / peak)) * ramp([55, 105], light);
-    const gain = land + (WALL - land) * wall + (WINDOW - land) * window * (1 - wall);
+
+    const steeple = (1 - ramp(STEEPLE.half, Math.abs(x - STEEPLE.center))) * ramp(STEEPLE.top, y);
+    const built = Math.max(steeple, ramp(HOUSES, y));
+    const lit = built * ramp(LIT, light);
+    const window = lit * ramp(YELLOW, Math.min(r, g) - b);
+    const wall = lit * (1 - ramp(GREY, (peak - Math.min(r, g, b)) / peak)) * (1 - window);
+
+    const land = 1 - (1 - LAND) * ramp(HILLS, y);
+    const nearby = Math.max(1, luminance(around[i], around[i + 1], around[i + 2]));
+    const outline = Math.max(0, 1 + built * OUTLINE.amount * Math.min(0, light / nearby - 1));
+    const gain = (land + (WALL - land) * wall + (WINDOW - land) * window) * outline;
     for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, data[i + c] * gain);
   }
   return saturate(data, info);
 }
+
+const luminance = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 const saturate = (data, { width, height }) =>
   sharp(data, { raw: { width, height, channels: 3 } }).modulate({ saturation: SATURATION }).png().toBuffer();
