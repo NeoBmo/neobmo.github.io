@@ -161,6 +161,8 @@ export interface SymbolArt {
   place?: (row: number, col: number, area: { rows: number; cols: number }) => readonly [number, number];
   /** Si flota mientras se mira, como el ruido. */
   floating?: boolean;
+  /** Si mientras está se apaga el ruido en toda la pantalla, y no solo a su alrededor. */
+  hushing?: boolean;
   /** Hueco que le reserva la página, en píxeles y con su escena encajada: va en el centro. */
   slot: { left: number; top: number; width: number; height: number };
 }
@@ -1297,7 +1299,7 @@ export class Convergence {
 
   /** Convierte un dibujo de arte ASCII en figura: cada carácter ocupa su celda. */
   private artFormation(
-    { art, slot, parts = [], trace = (row, col) => row * 1000 + col, place, floating }: SymbolArt,
+    { art, slot, parts = [], trace = (row, col) => row * 1000 + col, place, floating, hushing }: SymbolArt,
     pixelRatio: number,
   ): Formation {
     const { count } = this;
@@ -1347,7 +1349,9 @@ export class Convergence {
 
     const turn = turnsOf(keys, size);
     const drift = floating ? this.atlas.cellHeight * AMBIENT_DRIFT : 0;
-    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part, parts: parts.length, drift };
+    // El ruido se aparta del rectángulo de la figura: con la pantalla entera, no queda.
+    const box = hushing ? ([0, 0, this.width, this.height] as const) : boxOf(x, y, size);
+    return { x, y, size, glyph, turn, scale, box, part, parts: parts.length, drift };
   }
 
   /** Convierte en celdas lo que `draw` pinta en una capa del tamaño de la figura. */

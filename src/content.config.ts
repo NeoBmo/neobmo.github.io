@@ -38,8 +38,19 @@ const sections = defineCollection({
     /** Etiqueta breve sobre el título. */
     kicker: z.string().optional(),
     repo: z.url().optional(),
-    /** Un caso contado momento a momento: la figura de cada uno y lo que se lee debajo. */
-    beats: z.array(z.object({ figure: z.enum(SYMBOL_NAMES), lines: z.array(z.string()) })).default([]),
+    /** Una historia contada momento a momento: la figura de cada uno y lo que se lee debajo. */
+    beats: z
+      .array(
+        z.object({
+          figure: z.enum(SYMBOL_NAMES),
+          lines: z.array(z.string()),
+          /** La palabra técnica de lo que se acaba de leer, con su significado. */
+          term: z.object({ word: z.string(), meaning: z.string() }).optional(),
+          /** Un entreacto: la frase sola en el centro, sin título ni figura encima. */
+          pause: z.boolean().default(false),
+        }),
+      )
+      .default([]),
     /** Sección en cuya ventana de lectura va esta: no tiene escena propia. */
     partOf: z.string().optional(),
     /**

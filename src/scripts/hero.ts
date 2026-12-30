@@ -44,6 +44,7 @@ import { Pace } from "../lib/pace";
 import { firstTakeRead, keystrokes, typedAt } from "../lib/greeting";
 import {
   FLOATING,
+  HUSHING,
   SYMBOLS,
   SYMBOL_PARTS,
   SYMBOL_PLACES,
@@ -166,6 +167,7 @@ export async function mountHero() {
       trace: SYMBOL_TRACES[name],
       place: SYMBOL_PLACES[name],
       floating: FLOATING.has(name),
+      hushing: HUSHING.has(name),
     };
   });
   // Lo que se desplaza con cada figura: su escena o, en un recorrido, el recorrido entero, que

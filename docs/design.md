@@ -62,10 +62,16 @@ escena: los caracteres cruzan la pantalla para armar la siguiente. **En vertical
 arriba y el texto abajo, a `--scene-lift` del borde. El hueco de la figura es `.scene__figure`; el
 lienzo dibuja donde diga la página.
 
-**El recorrido** ([`Tour.astro`](../src/components/Tour.astro)) cuenta un caso y no se parece a un
-proyecto a propósito: un proyecto enseña un resultado; el recorrido, cómo se llega a él. La vista se
-queda quieta y cada gesto cambia la frase y la figura, siempre con los mismos caracteres. En pantalla
-va en palabras de todos los días; los términos exactos, en su ventana de lectura.
+**El recorrido** ([`Tour.astro`](../src/components/Tour.astro)) cuenta el método en actos y no se
+parece a un proyecto a propósito: un proyecto enseña un resultado; el recorrido, cómo se llega a él.
+
+- **Empieza con un entreacto** (`pause`): el ruido cae al suelo, la pantalla queda vacía y solo se lee
+  una frase. Es la única parada sin figura, y por eso se nota que empieza otra cosa.
+- **Después la vista se queda quieta** y cada gesto cambia la frase y la figura, siempre con los mismos
+  caracteres.
+- **En pantalla va en palabras de todos los días.** Debajo, en pequeño, la palabra técnica con su
+  significado al lado (`term`): nunca sola. No es un botón; el detalle está en la ventana de lectura.
+- **Cada acto se entiende solo**, también si se llega por un enlace sin haber visto los proyectos.
 
 La frontera entre horizontal y vertical es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque
 CSS no puede leerla de TypeScript: si cambia, cambia en los dos.

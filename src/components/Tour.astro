@@ -18,7 +18,7 @@ const more = await Promise.all(
 ---
 
 {/*
-  Un caso contado momento a momento. La vista se queda quieta y cada gesto cambia la frase y
+  Una historia contada momento a momento. La vista se queda quieta y cada gesto cambia la frase y
   la figura; sin movimiento o sin JavaScript es una lista de párrafos.
 */}
 <section class="tour" id={id} aria-labelledby={`${id}-title`} data-tour>
@@ -29,11 +29,16 @@ const more = await Promise.all(
     </header>
     <ol class="tour__story" role="list" data-calm>
       {
-        data.beats.map(({ lines }, index) => (
-          <li class="tour__moment" data-moment>
+        data.beats.map(({ lines, term, pause }, index) => (
+          <li class:list={["tour__moment", { "tour__moment--pause": pause }]} data-moment>
             {lines.map((line) => (
               <p>{line}</p>
             ))}
+            {term && (
+              <p class="tour__term">
+                <dfn>{term.word}</dfn>: {term.meaning}
+              </p>
+            )}
             {index === data.beats.length - 1 && (
               <p class="scene__links">
                 {data.repo && (
@@ -53,8 +58,8 @@ const more = await Promise.all(
   </div>
   {/* Una pantalla de recorrido por momento: aquí se para el scroll y se dibuja la figura. */}
   {
-    data.beats.map(({ figure }) => (
-      <div class="tour__beat" data-beat data-stop data-symbol={figure} aria-hidden="true">
+    data.beats.map(({ figure, pause }) => (
+      <div class:list={["tour__beat", { "tour__beat--pause": pause }]} data-beat data-stop data-symbol={figure} aria-hidden="true">
         <div class="scene__figure" />
       </div>
     ))
@@ -114,6 +119,18 @@ const more = await Promise.all(
     margin-top: 1.4em;
   }
 
+  .tour__moment .tour__term {
+    margin-top: 1em;
+    font-size: var(--text-sm);
+    color: var(--color-dim);
+  }
+
+  .tour__term dfn {
+    font-style: normal;
+    font-weight: 600;
+    color: var(--color-signal);
+  }
+
   .tour__beat {
     display: none;
   }
@@ -126,6 +143,8 @@ const more = await Promise.all(
     }
 
     .tour__stage {
+      --story-top: 62svh;
+
       position: sticky;
       top: 0;
       z-index: 1;
@@ -160,7 +179,7 @@ const more = await Promise.all(
     /* Las frases ocupan el mismo sitio: solo se ve la del momento. */
     .tour__story {
       position: absolute;
-      inset: 65svh var(--space-gutter) auto;
+      inset: var(--story-top) var(--space-gutter) auto;
       display: grid;
       margin: 0;
     }
@@ -175,6 +194,28 @@ const more = await Promise.all(
 
     .tour__moment .scene__links {
       font-size: var(--text-base);
+    }
+
+    /* El entreacto: todo ha caído al suelo y solo queda la frase, en el centro. */
+    .tour__beat--pause .scene__figure {
+      inset: 0;
+      width: 100%;
+      height: 100svh;
+    }
+
+    .tour__head {
+      transition: opacity var(--time-slow) var(--ease-out);
+    }
+
+    /* El título espera a que el entreacto haya pasado: tampoco asoma mientras se llega. */
+    :global([data-reveal])
+      .tour__stage:has(.tour__moment--pause:is([data-present], :not([data-passed])))
+      .tour__head {
+      opacity: 0;
+    }
+
+    .tour__moment--pause {
+      margin-top: calc(45svh - var(--story-top) - 1.4em);
     }
 
     /* Lo segundo se dice cuando la figura ya ha contado lo primero. */
@@ -206,8 +247,19 @@ const more = await Promise.all(
   }
 
   @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 6/7) {
-    .tour__story {
-      top: 60svh;
+    .tour__stage {
+      --story-top: 58svh;
+    }
+
+    .tour__beat:not(.tour__beat--pause) .scene__figure {
+      height: 35svh;
+    }
+  }
+
+  /* Un teléfono pequeño: la frase más larga tiene que caber entera. */
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-width: 24rem) and (max-height: 42rem) {
+    .tour__moment:not(.tour__moment--pause) {
+      font-size: 1.0625rem;
     }
   }
 
@@ -217,8 +269,13 @@ const more = await Promise.all(
       top: 3svh;
     }
 
-    .tour__story {
-      top: 62svh;
+    .tour__stage {
+      --story-top: 59svh;
+    }
+
+    .tour__beat:not(.tour__beat--pause) .scene__figure {
+      top: 20svh;
+      height: 36svh;
     }
 
     .tour__moment {
