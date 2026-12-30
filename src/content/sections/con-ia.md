@@ -19,8 +19,8 @@ beats:
       - "Así que se lo escribí: qué comprobar, qué no tocar y cuándo preguntarme."
   - figure: sizes
     lines:
-      - En la web de un club me basta con mirarla bien.
-      - Si una app mueve dinero, nada se cierra sin pruebas y sin mi aprobación.
+      - "Un ajuste pequeño: lo compruebo yo mirándolo."
+      - "Cambiar toda una funcionalidad: pruebas rigurosas y una segunda revisión antes de darlo por bueno."
 afterProjects: true
 order: 2
 ---
