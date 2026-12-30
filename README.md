@@ -6,13 +6,13 @@
 
 # NeoBmo
 
-[Recórrelo en vivo](https://neobmo.github.io/)
-
 Soy Luis Rodríguez, desarrollador web. Convierto ideas y procesos manuales en herramientas web
 simples, que la gente entiende y usa.
 
 Este es mi portafolio: quién soy, qué he construido y cómo trabajo con IA. El dibujo, el
 movimiento y los textos se hicieron para este sitio.
+
+[Recórrelo en vivo](https://neobmo.github.io/)
 
 ## Con qué está hecho
 
@@ -28,18 +28,19 @@ movimiento y los textos se hicieron para este sitio.
 En el navegador no hay ninguna librería ajena: todo el JavaScript de la portada pesa unos 21 KB
 comprimido.
 
-## Las decisiones
+## La filosofía
 
-- **Cada carácter hace de pincelada.** La pintura de la portada se divide en celdas. La luz de cada una decide
-  cuánto llena su carácter, de `.` a `@`. En los tonos medios manda la dirección de la pincelada,
-  que elige entre `-`, `/`, `|` y `\`.
-- **Un solo dibujo para toda la página.** Los mismos caracteres pasan de una figura a otra desde
-  donde estén: nada se corta entre una escena y la siguiente.
-- **El equipo del visitante manda.** El lienzo mide si el equipo llega; si no, dibuja menos
-  caracteres. En el nivel más bajo son más grandes y, si nadie los toca, se detienen.
-- **La segunda visita no descarga lo que ya tiene.** Y la portada abre sin conexión.
-- **El contenido no depende de la animación.** Sin JavaScript, los textos y los enlaces siguen
-  ahí. Si tu sistema pide menos movimiento, ves la pintura quieta y la página se desplaza normal.
+Prefiero enseñar cómo trabajo a explicarlo. Por eso el sitio es la muestra, y se apoya en cuatro
+ideas:
+
+- **Todo son caracteres.** La pintura, el logo y las figuras son un solo dibujo que se rehace en
+  cada parada.
+- **El texto manda.** El dibujo se aparta de lo que se lee. Sin animación o sin JavaScript, el
+  contenido sigue ahí.
+- **Tu equipo pone el ritmo.** Si no llega, el sitio dibuja menos caracteres. En la segunda visita
+  no descargas lo que ya tienes.
+- **La IA escribe, yo decido.** Fijo qué significa terminado, compruebo y respondo del resultado.
+  [Así trabajo con ella](https://neobmo.github.io/con-ia/).
 
 ## Pruébalo
 
@@ -119,8 +120,9 @@ así las redes no muestran la anterior.
 
 ## Créditos
 
-*La noche estrellada* es de Vincent van Gogh (1889) y está en dominio público. La letra es
-[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), con licencia SIL Open Font License
-([texto](src/assets/fonts/OFL.txt)). El código es © Luis Rodríguez.
+- **Pintura:** *La noche estrellada*, de Vincent van Gogh (1889), en dominio público.
+- **Letra:** [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), con licencia SIL Open
+  Font License ([texto](src/assets/fonts/OFL.txt)).
+- **Código:** © Luis Rodríguez.
 
 Hecho por Luis Rodríguez · [neobmo.github.io](https://neobmo.github.io)
