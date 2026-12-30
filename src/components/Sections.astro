@@ -14,7 +14,7 @@ interface Props {
 
 const { afterProjects = false } = Astro.props;
 const all = (await getCollection("sections")).sort((a, b) => a.data.order - b.data.order);
-const entries = all.filter(({ data }) => data.afterProjects === afterProjects && !data.partOf);
+const entries = all.filter(({ data }) => data.afterProjects === afterProjects);
 // El texto completo de cada sección va en la portada, en su ventana de lectura.
 const sections = await Promise.all(
   entries.map(async (entry) => ({ ...entry, Content: (await render(entry)).Content })),
@@ -41,7 +41,7 @@ const photoNoise = staticNoise(13, 26, 0.2);
   sections.map(({ Content, ...section }) => {
     const { id, data, body } = section;
     if (data.beats.length > 0) {
-      return <Tour section={section} chapters={all.filter(({ data }) => data.partOf === id)} />;
+      return <Tour section={section} />;
     }
 
     // Solo las secciones con cuerpo tienen algo más que leer.

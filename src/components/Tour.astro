@@ -5,16 +5,11 @@ import { href } from "../lib/url";
 
 interface Props {
   section: CollectionEntry<"sections">;
-  /** Secciones que se leen en la misma ventana, a continuación. */
-  chapters: CollectionEntry<"sections">[];
 }
 
-const { section, chapters } = Astro.props;
+const { section } = Astro.props;
 const { id, data } = section;
 const { Content } = await render(section);
-const more = await Promise.all(
-  chapters.map(async (chapter) => ({ ...chapter, Content: (await render(chapter)).Content })),
-);
 ---
 
 {/*
@@ -71,15 +66,6 @@ const more = await Promise.all(
   <Sheet id={`leer-${id}`} title={data.title}>
     <p>{data.summary}</p>
     <Content />
-    {
-      more.map(({ data, Content }) => (
-        <>
-          <h2 class="sheet__title sheet__chapter">{data.title}</h2>
-          <p>{data.summary}</p>
-          <Content />
-        </>
-      ))
-    }
   </Sheet>
 </section>
 

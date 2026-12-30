@@ -49,8 +49,6 @@ const sections = defineCollection({
         }),
       )
       .default([]),
-    /** Sección en cuya ventana de lectura va esta: no tiene escena propia. */
-    partOf: z.string().optional(),
     /**
      * Lo que escribe la terminal al acabar la intro, toma a toma: de una a la
      * siguiente borra hasta lo que comparten. La última queda como título.

@@ -27,70 +27,85 @@ order: 2
 
 ## Yo sigo al volante
 
-Si has usado ChatGPT o Gemini, ya conoces un LLM: *Large Language Model*, un modelo de lenguaje grande. Leyó una cantidad enorme de texto y aprendió a predecir qué palabra viene después. Por eso suena tan seguro, también cuando se equivoca.
+Un agente es el modelo de un chat, pero con manos: abre mis archivos, ejecuta comandos y escribe código. Dejarlo hacer y darlo por bueno porque parece que funciona se llama *vibe coding*. Yo hago lo contrario: pregunto lo que no entiendo, investigo antes de decidir y no cierro nada sin evidencia.
 
-Un agente es ese mismo modelo con manos: abre mis archivos, ejecuta comandos y escribe código.
-
-Y está el *vibe coding*, que es programar por sensaciones: pides algo, parece que funciona y lo dejas así, sin mirar qué hay dentro. Yo hago lo contrario. Pregunto lo que no entiendo, investigo antes de decidir y no doy nada por terminado sin evidencia. La IA me ahorra el trabajo de manos, no el de pensar.
-
-No es un curso: es la vitrina de qué hago y cómo lo hago, mientras sigo aprendiendo.
+La IA me ahorra el trabajo de manos, no el de pensar.
 
 ## Si la IA lo hace todo, ¿para qué esto?
 
-Porque hace lo que le pides, y si no le cuentas nada te responde como a cualquiera. No sabe qué me importa, qué no se puede romper ni cuándo parar. Eso lo pongo yo.
+Porque hace lo que le pides, y si no le cuentas nada te responde como a cualquiera. No sabe qué me importa, qué no se puede romper ni cuándo parar.
 
-Así que no me adapto a la IA: la adapto a mí. Yo hago webs, y por eso le escribí que las mire a tamaño de teléfono, que las recorra con el teclado y que nada de dinero se cierre sin mi aprobación. Un científico de datos le escribiría otra cosa. El método puede ser el mismo; el criterio es de cada uno.
+Así que no me adapto a la IA: la adapto a mí. Hago webs detalladas, a la medida de quien las va a usar, y eso está escrito: que las mire a tamaño de teléfono, que las recorra con el teclado y que nada de dinero se cierre sin mi aprobación.
 
 Si aun así crees que sobra, me interesa discutirlo. El repositorio está abierto para eso.
 
 ## De la idea a la tarea
 
-Todo empieza como texto: una idea, una duda, una lluvia de ideas. Antes de programar la ordeno hasta que queda claro qué tiene que pasar, y de ahí salen tareas pequeñas, que puedo priorizar y comprobar una a una. Corregir una frase cuesta menos que corregir el código que salió de ella.
+Entre una idea y el código hay un embudo: qué quiero hacer, cómo se puede hacer, qué tiene que cumplir y en qué fases se divide. Al final quedan tareas pequeñas, que puedo ordenar y comprobar una a una.
 
-## El bucle
+Cada tarea da la misma vuelta: entender, planificar si hace falta, hacer, comprobar y cerrar. Si algo falla, el agente busca la causa y lo intenta de nuevo, tres veces como mucho. A la tercera para, y decido yo. Ese límite existe porque un agente llegó a pasar unos 43 minutos dando vueltas a lo mismo.
 
-Cada tarea da la misma vuelta: entender qué se pide, planificar si hace falta, hacerlo, comprobarlo y cerrar. El agente puede darla solo. Si algo falla, busca la causa y lo intenta de nuevo, tres veces como mucho. A la tercera para, y decido yo.
+## Nadie se corrige a sí mismo
 
-El fallo típico de un agente es decirte «listo» sin haberlo comprobado. Por eso qué significa terminado se escribe antes de empezar, y lo juzga otro que no hizo el trabajo.
-
-Un modelo muy capaz tampoco lo garantiza: puede quedar muy cerca de lo que buscaba, o muy lejos. Por eso cada agente recibe una tarea acotada, y los sigo afinando.
-
-## Quién hace qué
-
-Una IA tiende a darte la razón, y a mí un «sí» cómodo no me sirve. Quiero que me digan qué está mal y qué se puede mejorar. Por eso reparto el trabajo, y nadie se corrige a sí mismo.
+Una IA tiende a darte la razón, y si se revisa sola acaba de acuerdo consigo misma. A mí no me sirve un «sí» cómodo, ni una prueba que pasa porque la ajustaron para que pasara. Por eso reparto el trabajo:
 
 - **Yo** decido lo importante y respondo del resultado.
 - **El coordinador** es la conversación principal: afina lo que pido, reparte y juzga.
+- **El pez dorado** llega sin memoria, lee solo el plan y le busca fallos.
 - **El implementador** hace una sola tarea y enseña la prueba de que funciona.
 - **El revisor** mira un cambio que no escribió, sin saber cómo se llegó a él.
 - **El escritor** documenta lo que existe, con el código delante.
-- **Las barreras** frenan lo peligroso aunque el agente se olvide.
+
+Y si un agente se olvida de algo, quedan las barreras: programas que frenan una orden peligrosa antes de que se ejecute. También fallan. Al arreglar la falsa alarma de una, otro agente descubrió que ahora dejaba pasar lo que debía bloquear. [Así se cerró](https://github.com/NeoBmo/withIA/commit/cff3bc3).
 
 ## Cada IA es distinta
 
-Le doy la misma configuración a dos IAs y no trabajan igual: cambia cómo me hablan y lo que encuentran. Por eso no escribo «esto lo hace tal modelo», sino qué necesita la tarea. Revisar algo delicado pide el más capaz que tenga; documentar, uno intermedio.
+La misma configuración no garantiza la misma respuesta. Le doy las mismas instrucciones a dos IAs, y cambia cómo me hablan y lo que encuentran. Por eso no escribo qué modelo hace cada cosa, sino qué necesita la tarea: revisar algo delicado pide el más capaz que tenga; documentar, uno intermedio.
 
-Rápido tampoco es lo mismo que acertado. El guion de esta sección lo revisó un modelo gratuito que no había visto la conversación, y encontró un fallo que a la IA principal se le había pasado. Es mi experiencia, no una medición.
+## El sistema es mío, no del modelo
 
-withIA no es una verdad absoluta: es lo que he aprendido hasta hoy. Lo que se puede mejorar, se mejora.
+Mi forma de trabajar está escrita en archivos de texto, versionados en git: una doctrina común, los agentes, las reglas y las skills. La usan Claude Code y OpenCode, este último con modelos gratuitos; cada herramienta solo tiene un adaptador pequeño. Si mañana cambio de herramienta, el método se queda.
 
-## Un caso real
+## Una biblioteca de habilidades
 
-Una de esas barreras es un *hook*: un programa que mira cada comando antes de que se ejecute. Este impide guardar cambios directamente en la rama principal, la que se publica. El problema: también bloqueaba comandos inofensivos que solo mencionaban un commit.
+Una skill es un manual breve que el agente abre solo cuando la tarea lo pide. Unas las escribo, otras las adapto y otras las recojo de internet. Ninguna de afuera entra sin pasar antes una revisión: si no puedo leer su código, no se instala. Estas son algunas de las mías:
 
-1. **Un agente lo arregló.** Dejó de mirar lo que iba entre comillas y la falsa alarma desapareció.
-2. **Otro lo revisó sin saber cómo se hizo.** Comparó la versión nueva con la anterior en un repositorio desechable. Un commit escrito dentro de otro comando antes se bloqueaba y ahora pasaba.
-3. **Se eligió el lado seguro.** En lugar de sumar excepciones, se volvió a mirar todo: bloquear de más antes que dejar pasar algo.
-4. **Se cerró con pruebas.** 57 casos y otra comprobación independiente. [Este es el cambio](https://github.com/NeoBmo/withIA/commit/cff3bc3).
+- **vet** evalúa una herramienta externa antes de instalarla y anota el veredicto.
+- **sdd** decide cuánta planificación pide una tarea y escribe la especificación, el plan y las tareas.
+- **web-quality-gate** revisa una web antes de publicarla: accesibilidad, rendimiento, SEO, seguridad y páginas legales.
+- **hardening-server-writes** protege las escrituras de servidor con dinero o stock contra carreras y reintentos.
+- **readme-craft**, **astro-pages-seo** y **slow-network-check** nacieron construyendo este portafolio.
 
-Sigue sin ser perfecto, y quedó escrito lo que el hook todavía no ve. La barrera de verdad es la protección de la rama en GitHub.
+Cada una ocupa espacio en la conversación, así que no se crean por intuición. Primero miro qué falla de verdad; después, cuánto se usa cada una y si evita un fallo real. La que no se usa ni evita nada, se retira.
+
+## Crece con cada error
+
+Le pido a la IA el porqué de cada acción y de cada recomendación. Así aprendo por qué de una forma sí y de otra no, y cuando fallo, cómo no repetirlo. Cada fallo se convierte en algo concreto: una regla, una barrera, una skill o un test, según qué lo arregla de verdad.
+
+En noviembre de 2026 revisé los commits de arreglo y catorce días de conversaciones con el agente. Salieron 88 fallos reales: 60 de git, 18 que corregí yo y 10 que el propio modelo admitió. La validación de servidor tuvo una skill; las reglas de negocio, tests en cada proyecto; las afirmaciones sin comprobar, una tabla de evidencia obligatoria.
 
 ## Qué no prometo
 
-No hay porcentajes de ahorro ni prueba de que así se trabaje mejor o más rápido: no está medido, y los datos son de una sola persona. Tampoco hay barreras absolutas: cada una tiene límites, y están escritos.
+No hay porcentajes de ahorro ni prueba de que así se trabaje mejor o más rápido: no está medido, y los datos son de una sola persona. La skill que protege escrituras de servidor se probó con ella y sin ella, y no ganó en su criterio principal. Está escrito así, en lugar de esconderlo: un método que solo cuenta sus aciertos no se puede corregir.
 
 ## Para probarlo
 
-El método está en el repositorio, con licencia MIT: el proceso, los papeles, las reglas y lo que no ha funcionado. Puedes copiarlo, discutirlo o descartarlo.
+El método está en el repositorio, con licencia MIT. Puedes copiarlo, discutirlo o descartarlo. También cambia: es lo que he aprendido hasta hoy, no una verdad absoluta.
 
-El repositorio también cambia y mejora. Quisiera que algún día sea una comunidad, donde quienes usan modelos potentes como Claude y quienes trabajan con modelos gratuitos o locales compartan lo que mejor les funciona para cada tarea.
+Quisiera que algún día sea una comunidad, donde quienes usan modelos potentes como Claude y quienes trabajan con modelos gratuitos o locales compartan lo que mejor les funciona para cada tarea.
+
+## Glosario
+
+- **LLM.** *Large Language Model*, modelo de lenguaje grande: el programa que predice texto. Como el autocompletado del teléfono, con muchísima más lectura.
+- **Agente.** Un modelo que además actúa: abre archivos, ejecuta comandos y mira si funcionó.
+- **Prompt.** Lo que le pides. Cuanto más claro digas cuándo está terminado, mejor.
+- **Contexto.** Lo que el modelo tiene delante en ese momento. Es como un escritorio: si se llena, algo tiene que salir.
+- **Token.** El trozo de texto en que se mide, y se cobra, lo que el modelo lee y escribe. Por eso le doy solo lo necesario.
+- **Skill.** Un manual breve que el agente abre cuando la tarea lo pide.
+- **Subagente.** Un ayudante con una sola tarea, que no ha visto la conversación.
+- **Especificación.** Qué tiene que pasar, escrito antes de programarlo.
+- **Permisos.** Lo que el agente puede hacer, lo que tiene prohibido y lo que debe preguntar.
+- **Hook.** Un programa que mira un comando antes de que se ejecute y puede frenarlo.
+- **CI/CD.** Un servidor que comprueba cada cambio (CI) y otro paso que lo publica (CD).
+
+El [glosario completo](https://github.com/NeoBmo/withIA/blob/main/glossary.md), con más ejemplos, está en el repositorio.
