@@ -10,7 +10,7 @@ Soy Luis Rodríguez, desarrollador web. Convierto ideas y procesos manuales en h
 simples, que la gente entiende y usa.
 
 Este es mi portafolio: quién soy, qué he construido y cómo trabajo con IA. El dibujo, el
-movimiento y los textos se hicieron para este sitio.
+movimiento y los textos se hicieron para este sitio. Es el séptimo que hago; esta es la versión 7.3.
 
 [Recórrelo en vivo](https://neobmo.github.io/)
 
