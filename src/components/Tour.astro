@@ -1,0 +1,286 @@
+---
+import { render, type CollectionEntry } from "astro:content";
+import Sheet from "./Sheet.astro";
+import { href } from "../lib/url";
+
+interface Props {
+  section: CollectionEntry<"sections">;
+}
+
+const { section } = Astro.props;
+const { id, data } = section;
+const { Content } = await render(section);
+---
+
+{/*
+  Una historia contada momento a momento. La vista se queda quieta y cada gesto cambia la frase y
+  la figura; sin movimiento o sin JavaScript es una lista de párrafos.
+*/}
+<section class="tour" id={id} aria-labelledby={`${id}-title`} data-tour>
+  <div class="tour__stage">
+    <header class="tour__head" data-calm>
+      {data.kicker && <p class="scene__note">{data.kicker}</p>}
+      <h2 id={`${id}-title`}>{data.title}</h2>
+    </header>
+    <ol class="tour__story" role="list">
+      {
+        data.beats.map(({ lines, pause }, index) => (
+          <li
+            class:list={["tour__moment", { "tour__moment--pause": pause }]}
+            data-moment
+            data-calm
+            data-typed={pause ? "" : undefined}
+          >
+            {lines.map((line) =>
+              pause ? (
+                <p data-line><span class="tour__written" data-written>{line}</span><span class="tour__rest" data-rest /></p>
+              ) : (
+                <p>{line}</p>
+              ),
+            )}
+            {index === data.beats.length - 1 && (
+              <p class="scene__links">
+                {data.repo && (
+                  <a href={data.repo} aria-label={`Ver el repositorio de ${data.title}`}>
+                    Ver repositorio
+                  </a>
+                )}
+                <a href={href(id)} aria-label={`Leer más: ${data.title}`} data-sheet={`leer-${id}`}>
+                  Leer más
+                </a>
+              </p>
+            )}
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+  {/* Una pantalla de recorrido por momento: aquí se para el scroll y se dibuja la figura. */}
+  {
+    data.beats.map(({ figure, pause }) => (
+      <div class:list={["tour__beat", { "tour__beat--pause": pause }]} data-beat data-stop data-symbol={figure} aria-hidden="true">
+        <div class="scene__figure" />
+      </div>
+    ))
+  }
+  <Sheet id={`leer-${id}`} title={data.title}>
+    <p>{data.summary}</p>
+    <Content />
+  </Sheet>
+</section>
+
+<style>
+  /* También es una parada cuando se lee como lista: si no, el encaje se la saltaría. */
+  .tour {
+    position: relative;
+    min-height: 100svh;
+    padding: var(--space-gutter);
+    scroll-snap-align: start;
+  }
+
+  .tour__stage {
+    text-align: center;
+  }
+
+  .tour__head h2 {
+    margin: 0.3em 0 0;
+    font-size: var(--text-base);
+    line-height: 1.4;
+  }
+
+  .tour__story {
+    margin: 2em 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .tour__moment {
+    max-width: var(--measure-panel);
+    margin: 0 auto 1.6em;
+  }
+
+  .tour__moment p {
+    margin: 0.4em 0 0;
+    text-wrap: balance;
+  }
+
+  .tour__moment .scene__links {
+    justify-content: center;
+    margin-top: 1.4em;
+  }
+
+  .tour__beat {
+    display: none;
+  }
+
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    /* Las paradas son los momentos: con otra aquí, al redimensionar se volvería al primero. */
+    .tour {
+      padding: 0;
+      scroll-snap-align: none;
+    }
+
+    .tour__stage {
+      --story-top: 62svh;
+
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      height: 100svh;
+      padding-inline: var(--space-gutter);
+    }
+
+    /* El escenario no ocupa sitio en la página: el recorrido lo dan los momentos. */
+    .tour__stage + .tour__beat {
+      margin-top: -100svh;
+    }
+
+    .tour__beat {
+      position: relative;
+      display: block;
+      height: 100svh;
+    }
+
+    .tour__beat .scene__figure {
+      position: absolute;
+      top: 21svh;
+      left: 10%;
+      width: 80%;
+      height: 38svh;
+    }
+
+    .tour__head {
+      position: absolute;
+      inset: 9svh var(--space-gutter) auto;
+    }
+
+    /* Las frases ocupan el mismo sitio: solo se ve la del momento. */
+    .tour__story {
+      position: absolute;
+      inset: var(--story-top) var(--space-gutter) auto;
+      display: grid;
+      margin: 0;
+    }
+
+    .tour__moment {
+      grid-area: 1 / 1;
+      width: 100%;
+      margin-bottom: 0;
+      font-size: var(--text-lg);
+      line-height: 1.4;
+    }
+
+    .tour__moment .scene__links {
+      font-size: var(--text-base);
+    }
+
+    /* El entreacto: todo ha caído al suelo y solo queda la frase, en el centro. */
+    .tour__beat--pause .scene__figure {
+      inset: 0;
+      width: 100%;
+      height: 100svh;
+    }
+
+    .tour__head {
+      transition: opacity var(--time-slow) var(--ease-out);
+    }
+
+    /* El título espera a que el entreacto haya pasado: tampoco asoma mientras se llega. */
+    :global([data-reveal])
+      .tour__stage:has(.tour__moment--pause:is([data-present], :not([data-passed])))
+      .tour__head {
+      opacity: 0;
+    }
+
+    .tour__moment--pause {
+      margin-top: calc(45svh - var(--story-top) - 1.4em);
+    }
+
+    .tour__rest {
+      opacity: 0;
+    }
+
+    /* El cursor no ocupa sitio: si lo hiciera, la frase se correría con cada letra. */
+    [data-writing] .tour__written::after {
+      content: "█" / "";
+      position: absolute;
+      margin-left: 0.1em;
+      animation: blink 1s steps(1) infinite;
+    }
+
+    /* Lo segundo se dice cuando la figura ya ha contado lo primero. */
+    .tour__moment > * {
+      transition:
+        opacity var(--time-slow) var(--ease-out),
+        transform var(--time-slow) var(--ease-out);
+      transition-delay: var(--time-base);
+    }
+
+    .tour__moment > :nth-child(n + 2) {
+      transition-delay: calc(var(--time-base) + var(--time-slow));
+    }
+
+    :global([data-reveal]) .tour__moment:not([data-present]) {
+      pointer-events: none;
+    }
+
+    :global([data-reveal]) .tour__moment:not([data-present]) > * {
+      opacity: 0;
+      transform: translateY(0.8em);
+      transition-duration: var(--time-quick);
+      transition-delay: 0s;
+    }
+
+    :global([data-reveal]) .tour__moment[data-passed]:not([data-present]) > * {
+      transform: translateY(-0.8em);
+    }
+  }
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 6/7) {
+    .tour__stage {
+      --story-top: 58svh;
+    }
+
+    .tour__beat:not(.tour__beat--pause) .scene__figure {
+      height: 35svh;
+    }
+  }
+
+  /* Un teléfono pequeño: la frase más larga tiene que caber entera. */
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-width: 24rem) and (max-height: 42rem) {
+    .tour__moment:not(.tour__moment--pause) {
+      font-size: 1.0625rem;
+    }
+  }
+
+  /* Un teléfono tumbado: poca altura y mucho ancho. */
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-height: 30rem) {
+    .tour__head {
+      top: 3svh;
+    }
+
+    .tour__stage {
+      --story-top: 59svh;
+    }
+
+    .tour__beat:not(.tour__beat--pause) .scene__figure {
+      top: 20svh;
+      height: 36svh;
+    }
+
+    .tour__moment {
+      max-width: var(--measure-reading);
+      font-size: var(--text-base);
+    }
+
+    .tour__moment .scene__links {
+      margin-top: 0.8em;
+    }
+  }
+</style>

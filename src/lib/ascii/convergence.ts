@@ -1,5 +1,6 @@
 import type { ImageField } from "./image-field";
 import { createGlyphAtlas, type GlyphAtlas } from "./glyph-atlas";
+import { Heap } from "./heap";
 import { GLYPH_STRIDE, createGlyphRenderer, type GlyphRenderer } from "./glyph-renderer";
 import { Magnetism } from "./magnetism";
 import { EMPTY, GLYPHS, LOGO_INDEX, NOISE_INDEX, glyphFor } from "./glyphs";
@@ -83,19 +84,11 @@ const LOGO_ARC = 0.25;
  */
 const LOGO_SLASH_END = 0.42;
 const LOGO_BAR_END = 0.6;
+/** El círculo: su centro y sus dos radios, como fracción del cuadro del logo (`logo.svg`). */
+const LOGO_RING = { x: 376.9 / 500, y: 185.8 / 500, outer: 41 / 500, inner: 24.5 / 500 };
 
-/**
- * Dónde se forma el símbolo de un proyecto y cuánto puede ocupar, como parte de la
- * pantalla: a la derecha del texto en horizontal y sobre él en vertical.
- */
-const SYMBOL_WIDE = { x: 0.76, y: 0.5, width: 0.28, height: 0.4 };
-const SYMBOL_TALL = { x: 0.5, y: 0.24, width: 0.7, height: 0.26 };
+/** Lo más que se amplía el dibujo de una escena, respecto a la letra normal. */
 const SYMBOL_MAX_SCALE = 2.2;
-/**
- * Lo más que se separa del texto en horizontal, en píxeles: en una pantalla ancha
- * el dibujo se queda junto a su columna en vez de irse con el borde.
- */
-const SYMBOL_MAX_GAP = 112;
 /**
  * Los caracteres se dibujan una vez al doble de tamaño: así los símbolos, que los
  * amplían, siguen nítidos.
@@ -123,8 +116,10 @@ const DEPTH_SCALE = [0.8, 1.25] as const;
  * Opacidad del más lejano y del más cercano, en horizontal y en vertical. En blanco
  * sobre negro, 0,25 da un contraste de 2:1, el mínimo para distinguirlo.
  */
-const DEPTH_ALPHA_WIDE = [0.25, 0.36] as const;
-const DEPTH_ALPHA_TALL = [0.28, 0.4] as const;
+const DEPTH_ALPHA_WIDE = [0.25, 0.62] as const;
+const DEPTH_ALPHA_TALL = [0.28, 0.66] as const;
+/** Solo unos pocos están muy cerca: si brillaran muchos, volverían a verse iguales. */
+const DEPTH_ALPHA_CURVE = 2.4;
 /** Ningún carácter baja de este tamaño de letra, en píxeles. */
 const MIN_SIZE = 10;
 /** Letra más pequeña de la rejilla: en un teléfono, mayor. */
@@ -146,8 +141,10 @@ const SEAM_BAND = 4;
 const SEAM_CLEAR = 0.8;
 /** Distancia, en alturas de celda, a la que el ruido se apaga junto a una zona de calma. */
 const CALM_MARGIN = 3;
-/** Valores por zona en la lista que recibe `calm`: izquierda, arriba, derecha y abajo. */
-export const CALM_STRIDE = 4;
+/** Lo mismo junto a los caracteres de una figura: el ruido se le acerca más que al texto. */
+const HALO_MARGIN = 2;
+/** Valores por zona en la lista que recibe `calm`: izquierda, arriba, derecha, abajo y cuánto pesa (0–1). */
+export const CALM_STRIDE = 5;
 
 /**
  * Pulso de los símbolos con partes: cada parte se enciende a pleno blanco durante
@@ -157,12 +154,24 @@ const PULSE_STEP = 0.9;
 /** Parte del turno de cada parte que tarda en encenderse y en apagarse. */
 const PULSE_FADE = 0.25;
 
+/** En la caída: lo que tarda en soltarse el último y en verse todos por igual, en segundos. */
+const FALL_STAGGER = 0.35;
+const FALL_BRIGHTEN = 0.6;
+
 /** El dibujo de una escena y, si las tiene, sus partes: fila, columna y ancho. */
 export interface SymbolArt {
   art: readonly string[];
   parts?: readonly (readonly [number, number, number])[];
   /** Orden del trazo de cada celda; sin él, como se lee. */
   trace?: (row: number, col: number, rows: number, cols: number, char: string) => number;
+  /** Dónde va cada celda, si no es en su sitio: `area` es el hueco, medido en celdas. */
+  place?: (row: number, col: number, area: { rows: number; cols: number }) => readonly [number, number];
+  /** Si flota mientras se mira, como el ruido. */
+  floating?: boolean;
+  /** Si no tiene dibujo: lo que haya en pantalla cae al suelo, y ahí se queda. */
+  falling?: boolean;
+  /** Hueco que le reserva la página, en píxeles y con su escena encajada: va en el centro. */
+  slot: { left: number; top: number; width: number; height: number };
 }
 
 /** Una figura hecha de caracteres: el carácter `order[j]` va a la posición `j`. */
@@ -176,12 +185,28 @@ interface Formation {
   scale: number;
   /** Rectángulo que ocupa: izquierda, arriba, derecha y abajo. */
   box: readonly [number, number, number, number];
+  /** Su silueta, para que el ruido la rodee de cerca. Sin ella, respeta el rectángulo entero. */
+  halo?: Halo;
   /** Cuándo se traza cada posición: de 0, la primera, a 1. */
   turn: Float32Array;
   /** Parte a la que pertenece cada posición, desde 1; 0 si a ninguna. */
   part: Uint8Array;
   /** Cuántas partes tiene. */
   parts: number;
+  /** Cuánto flota cada carácter alrededor de su posición, en píxeles. */
+  drift: number;
+  /** Si sus posiciones las decide la caída (`Heap`) y no un dibujo. */
+  falls?: boolean;
+}
+
+/** Cuánto se apaga el ruido (0–1) alrededor de una figura, en una rejilla de puntos cada `step` píxeles. */
+interface Halo {
+  left: number;
+  top: number;
+  step: number;
+  cols: number;
+  rows: number;
+  quiet: Float32Array;
 }
 
 export interface ConvergenceOptions {
@@ -193,6 +218,12 @@ export interface ConvergenceOptions {
   /** `false` fuerza Canvas 2D. */
   webgl?: boolean;
 }
+
+/** Lo que se ve en un fotograma. Las figuras van por su posición en `layout`: 0 es el logo. */
+export type View =
+  | { scene: "painting"; dissolve: number }
+  | { scene: "gallery"; emerge: number }
+  | { scene: "figures"; from: number; to: number; mix: number };
 
 export interface Painting {
   field: ImageField;
@@ -283,13 +314,25 @@ export class Convergence {
   private pixelRatio = 1;
   // Lo lejos (0–1) que está ese mismo carácter del borde por el que da la vuelta.
   private seam = 1;
-  // Las dos figuras del fotograma también apartan el ruido, cada una con su peso.
-  private nearBox: Formation["box"] = NO_BOX;
-  private nearWeight = 0;
-  private farBox: Formation["box"] = NO_BOX;
-  private farWeight = 0;
+  // La figura que sale y la que entra: también apartan el ruido, cada una con su peso.
+  private leaving: Formation = emptyFormation();
+  private leavingWeight = 0;
+  private arriving: Formation = emptyFormation();
+  /** Cuánto se ha corrido cada figura en vertical, y las dos que están en juego. */
+  private lifts: number[] = [];
+  private leavingLift = 0;
+  private arrivingLift = 0;
+  private arrivingWeight = 0;
   // Lo que hace el visitante: el imán guarda cuánto se ha apartado cada carácter.
   private readonly magnet = new Magnetism();
+  // En el entreacto no hay imán que los devuelva a su sitio: caen, y ese es su sitio.
+  private readonly heap = new Heap();
+  private falling = false;
+  /** El montón se ve, aunque sea de salida: solo entonces se mueve y pide dibujar. */
+  private heapInPlay = false;
+  private handX = 0;
+  private handY = 0;
+  private handForce = 0;
   private step = 0;
   private sway = 0;
   private pushX = 0;
@@ -298,6 +341,20 @@ export class Convergence {
   // fotograma obliga al navegador a limpiar memoria a mitad de la animación.
   private atX = 0;
   private atY = 0;
+  // La pose del carácter que se está dibujando: dónde, cuál, cómo se ve, cuánto tiene de
+  // ruido y cuánto se inclina con la escena (0–1).
+  private poseX = 0;
+  private poseY = 0;
+  private poseGlyph = EMPTY;
+  private poseScale = 1;
+  private poseAlpha = 1;
+  private poseWild = 0;
+  private poseLean = 0;
+  private poseTurn = 0;
+  // Lo que comparte todo el fotograma: color de la pintura, su respiración y el parpadeo.
+  private color = 0;
+  private life = 0;
+  private flicker = 0;
   // Lista de caracteres del fotograma: el dibujo la recibe entera, de una vez.
   private batch = new Float32Array(0);
   private opacity = 1;
@@ -310,11 +367,15 @@ export class Convergence {
   private carry = 0;
   private reach = 0;
   private sketch = 0;
-  private atAlpha = 0;
   private lastX = new Float32Array(0);
   private lastY = new Float32Array(0);
   private lastAlpha = new Float32Array(0);
   private lastSeen = new Int32Array(0);
+  private lastGlyph = new Uint8Array(0);
+  private lastScale = new Float32Array(0);
+  // Cómo se veía cada uno al empezar a caer.
+  private dropAlpha = new Float32Array(0);
+  private dropScale = new Float32Array(0);
   private carryX = new Float32Array(0);
   private carryY = new Float32Array(0);
   private carryAlpha = new Float32Array(0);
@@ -344,8 +405,6 @@ export class Convergence {
     /** Arte ASCII de cada escena que sigue al horizonte, en orden. */
     symbols: readonly SymbolArt[] = [],
     portrait = false,
-    /** Dónde acaba la columna de texto, en píxeles: el dibujo no se aleja de ella. */
-    textEdge = Infinity,
     /** Altura que se ve con las barras del navegador a la vista. */
     safeHeight = height,
     /** Cuántos caracteres de ruido hay, como parte de las celdas de la pantalla. */
@@ -394,7 +453,7 @@ export class Convergence {
 
     this.populate(this.sampleCells());
     this.magnet.reset(this.noise, cellHeight);
-    this.buildFormations(logo, symbols, portrait, pixelRatio, textEdge, density);
+    this.buildFormations(logo, symbols, pixelRatio, density);
     this.renderer.setup({
       width,
       height,
@@ -417,6 +476,9 @@ export class Convergence {
    */
   disturb(pointerX: number, pointerY: number, force: number, sway: number, seconds: number) {
     this.magnet.aim(pointerX, pointerY, force);
+    this.handX = pointerX;
+    this.handY = pointerY;
+    this.handForce = force;
     this.sway = sway;
     this.step = seconds;
     this.carry *= Math.exp(-seconds * CARRY_FADE);
@@ -425,12 +487,18 @@ export class Convergence {
 
   /** Expulsa a los caracteres que rodean a (x, y), como un imán al revés. */
   repel(x: number, y: number) {
-    this.magnet.blast(x, y);
+    if (this.falling) this.heap.blast(x, y);
+    else this.magnet.blast(x, y);
+  }
+
+  /** Fija dónde está el suelo: el borde de lo que se ve, aunque el lienzo siga por debajo. */
+  ground(y: number) {
+    this.heap.stand(Math.min(y, this.height));
   }
 
   /** Queda desorden por reconstruir: hay que seguir dibujando a pleno ritmo. */
   get restless() {
-    return this.magnet.restless || this.carry > 0;
+    return this.magnet.restless || (this.heapInPlay && this.heap.awake) || this.carry > 0;
   }
 
   /** Inclina la escena (-1 a 1 en cada eje): cada capa se corre según su distancia. */
@@ -464,147 +532,368 @@ export class Convergence {
     this.loose = amount;
   }
 
+  /** Lo que ocupa a lo ancho la figura `index`, en píxeles. */
+  spanOf(index: number) {
+    const { box } = this.formations[index];
+    return box[2] > box[0] ? box[2] - box[0] : 0;
+  }
+
+  /** Corre la figura `index` en vertical, en píxeles: así viaja con el texto de su escena. */
+  lift(index: number, pixels: number) {
+    this.lifts[index] = Math.round(pixels * this.pixelRatio) / this.pixelRatio;
+  }
+
   /**
-   * Dibuja el viaje de la formación `from` a la `to`; `mix` (0–1) dice por dónde va y
-   * puede ir en ambos sentidos.
+   * Dibuja un fotograma. Es el único bucle del motor: `poseIntro`, `poseGallery` y
+   * `poseFigure` dicen dónde va cada carácter; lo demás (relevo, inclinación, imán) es
+   * igual para todos.
+   * `still` la deja quieta, con la pintura ya formada.
    */
-  renderFormation(from: number, to: number, mix: number, time: number) {
-    const { batch, formations, order } = this;
-    const last = formations.length - 1;
-    const start = formations[clamp(from, 0, last)];
-    const end = formations[clamp(to, 0, last)];
+  render(view: View, time: number, still = false) {
+    const { batch, order, magnet } = this;
+    const figures = view.scene === "figures";
+    const stirred = !still && this.stir();
+    const total = this.stage(view, time, still);
     let filled = 0;
 
-    const flicker = Math.floor(time * 12);
-    const total = Math.max(start.size, end.size, this.alive, this.carry > 0 || this.grabbing ? this.reach : 0);
-    const stirred = this.stir();
-    this.follow(Math.max(start.size, end.size, this.alive));
-    this.clock = time;
-    // Al salir del logo, el ruido aún no está: aparece mientras el logo se deshace.
-    this.emerging = from === 0 ? mix : -1;
-    this.closing = to === last ? (from === last ? 1 : mix) : from === last ? 1 - mix : 0;
-    this.nearBox = start.box;
-    // Una figura suelta tampoco aparta el ruido: su hueco se llena.
-    this.nearWeight = (1 - mix) * (1 - this.loose);
-    this.farBox = end.box;
-    this.farWeight = mix * (1 - this.loose);
+    for (let k = 0; k < total; k++) {
+      // Las figuras reparten sus posiciones en un orden barajado; la pintura, en el suyo.
+      const n = figures ? order[k] : k;
+      const seen =
+        view.scene === "painting"
+          ? this.poseIntro(n, view.dissolve, time, still)
+          : view.scene === "gallery"
+            ? this.poseGallery(n, view.emerge, time)
+            : this.poseFigure(n, k, view.mix, time);
+      if (!seen) continue;
 
-    for (let j = 0; j < total; j++) {
-      const n = order[j];
-      const inStart = j < start.size;
-      const inEnd = j < end.size;
-      let x: number;
-      let y: number;
-      let glyph: number;
-      let scale: number;
-      let alpha = 1;
-      // Cuánto tiene de ruido (0–1): lo que no es figura no se deja ver sobre el texto.
-      let wild = 0;
-
-      if (j < this.alive && inStart !== inEnd) {
-        // Entra en la figura desde el ruido, o vuelve a él al salir.
-        const formed = inStart
-          ? 1 - easeInOutCubic(clamp((mix - this.logoDelay[n]) / LOGO_TRAVEL))
-          : drawn(end.turn[j], mix);
-        const shape = inStart ? start : end;
-        wild = 1 - formed;
-        this.ambientAt(n, time);
-        x = lerp(this.atX, shape.x[j], formed);
-        y = lerp(this.atY, shape.y[j], formed);
-        scale = lerp(this.depthScale(), shape.scale, formed);
-        alpha =
-          lerp(this.depthAlpha() * this.clearAt(x, y), 1, formed) *
-          lerp(this.seam, 1, smoothstep(SEAM_CLEAR, 1, formed));
-        if (formed > 0.9) {
-          glyph = shape.glyph[j];
-          alpha *= this.glow(shape, j);
-        } else if (formed < 0.1) glyph = this.ambientGlyph(n, time);
-        else glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
-      } else if (j < this.alive && !inStart) {
-        wild = 1;
-        this.ambientAt(n, time);
-        x = this.atX;
-        y = this.atY;
-        alpha = this.depthAlpha() * this.clearAt(x, y) * this.seam * this.presence(n);
-        glyph = this.ambientGlyph(n, time);
-        scale = this.depthScale();
-      } else if (inStart && inEnd) {
-        const local = drawn(end.turn[j], mix);
-        x = lerp(start.x[j], end.x[j], local);
-        y = lerp(start.y[j], end.y[j], local);
-        scale = lerp(start.scale, end.scale, local);
-        if (local < 0.1) {
-          glyph = start.glyph[j];
-          alpha = this.glow(start, j);
-        } else if (local > 0.9) {
-          glyph = end.glyph[j];
-          alpha = this.glow(end, j);
-        } else glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
-      } else if (inStart) {
-        x = start.x[j];
-        y = start.y[j];
-        glyph = start.glyph[j];
-        scale = start.scale;
-        alpha = mix > this.fade[n] ? 0 : this.glow(start, j);
-      } else if (inEnd) {
-        x = end.x[j];
-        y = end.y[j];
-        glyph = end.glyph[j];
-        scale = end.scale;
-        alpha = drawn(end.turn[j], mix) < 0.5 ? 0 : this.glow(end, j);
-      } else {
-        // Era de una figura que ya no está en juego: se apaga donde se quedó.
-        // Ese sitio ya cuenta con el relevo: sumarlo otra vez lo sacaría de la pantalla.
-        this.carryX[n] = this.carryY[n] = 0;
-        x = this.lastX[n];
-        y = this.lastY[n];
-        glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
-        scale = end.scale;
-        alpha = 0;
-      }
-
-      if (this.loose > 0 && (inStart || inEnd)) {
-        const free = easeInOutCubic(clamp((this.loose - this.logoDelay[n]) / LOGO_TRAVEL));
-        if (j < this.alive) {
-          wild = lerp(wild, 1, free);
-          this.ambientAt(n, time);
-          x = lerp(x, this.atX, free);
-          y = lerp(y, this.atY, free);
-          scale = lerp(scale, this.depthScale(), free);
-          alpha = lerp(alpha, this.depthAlpha() * this.clearAt(x, y) * this.seam, free);
-          if (free > 0.9) glyph = this.ambientGlyph(n, time);
-          else if (free > 0.1) glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
-        } else alpha *= 1 - free;
-      }
-
-      this.carryOn(n, x, y, alpha);
-      x = this.atX;
-      y = this.atY;
-      alpha = this.atAlpha;
+      if (!still) this.carryOn(n);
+      let alpha = this.poseAlpha;
       if (alpha < 0.01) continue;
+      let x = this.poseX + this.shapeLeanX * this.poseLean;
+      let y = this.poseY + this.shapeLeanY * this.poseLean;
+      let glyph = this.poseGlyph;
 
-      x += this.shapeLeanX * (1 - wild);
-      y += this.shapeLeanY * (1 - wild);
-
-      if (stirred) {
-        // Las figuras no tienen pincelada: el scroll las arrastra en vertical.
-        this.pushAt(x, y, n, 0, -1);
+      if (stirred && !this.falling) {
+        // La pintura se corre a lo largo de su pincelada, como si el scroll moviera el
+        // pincel. Las figuras no tienen: el scroll las arrastra en vertical.
+        this.pushAt(x, y, n, figures ? 0 : this.dirX[n], figures ? -1 : this.dirY[n]);
         x += this.pushX;
         y += this.pushY;
-        if (this.magnet.scrambled) {
+        if (magnet.scrambled) {
           glyph = this.ambientGlyph(n, time);
-          if (wild > 0) alpha = Math.min(alpha, lerp(1, this.clearAt(x, y), wild));
+          if (this.poseWild > 0) alpha = Math.min(alpha, lerp(1, this.clearAt(x, y), this.poseWild));
         }
       }
 
+      if (glyph === EMPTY) continue;
       batch[filled++] = x;
       batch[filled++] = y;
       batch[filled++] = glyph;
-      batch[filled++] = scale;
+      batch[filled++] = this.poseScale;
       batch[filled++] = alpha;
+      batch[filled++] = this.poseTurn;
     }
 
-    this.flush(filled, 0);
+    this.drawn = filled / GLYPH_STRIDE;
+    this.renderer.draw(batch, this.drawn, this.color, this.opacity);
+  }
+
+  /** Prepara el fotograma y devuelve cuántos caracteres hay que recorrer. */
+  private stage(view: View, time: number, still: boolean) {
+    this.clock = time;
+    this.flicker = Math.floor(time * 12);
+    // Sin figuras de por medio, el ruido solo respeta el texto de la página.
+    this.emerging = -1;
+    this.closing = 0;
+    this.leavingWeight = 0;
+    this.arrivingWeight = 0;
+    this.poseTurn = 0;
+
+    if (view.scene !== "figures") {
+      this.falling = false;
+      this.heapInPlay = false;
+      this.follow(this.count);
+      if (view.scene === "gallery") {
+        // El color llega con la figura: mientras es ruido, apenas se tiñe.
+        this.color = view.emerge;
+      } else {
+        const tint = still ? 1 : easeInOutCubic(clamp((time - TIMING.colorStart) / TIMING.colorDuration));
+        this.color = tint * (1 - view.dissolve);
+        this.life = still ? 0 : smoothstep(TIMING.lifeStart, TIMING.lifeStart + TIMING.lifeDuration, time);
+      }
+      return this.count;
+    }
+
+    const last = this.formations.length - 1;
+    const from = clamp(view.from, 0, last);
+    const to = clamp(view.to, 0, last);
+    const { mix } = view;
+    this.color = 0;
+    this.leaving = this.formations[from];
+    // El suelo no se mueve con la página.
+    this.leavingLift = this.leaving.falls ? 0 : (this.lifts[from] ?? 0);
+    this.arriving = this.formations[to];
+    this.arrivingLift = this.lifts[to] ?? 0;
+    // Una figura suelta tampoco aparta el ruido: su hueco se llena.
+    this.leavingWeight = (1 - mix) * (1 - this.loose);
+    this.arrivingWeight = mix * (1 - this.loose);
+    // Al salir del logo, el ruido aún no está: aparece mientras el logo se deshace.
+    if (from === 0) this.emerging = mix;
+    if (to === last) this.closing = from === last ? 1 : mix;
+    else if (from === last) this.closing = 1 - mix;
+
+    const size = Math.max(this.leaving.size, this.arriving.size, this.alive);
+    const total = this.carry > 0 || this.grabbing ? Math.max(size, this.reach) : size;
+    this.follow(size);
+    if (this.arriving.falls && !this.falling) this.fall(total, time);
+    this.falling = this.arriving.falls === true;
+    // Al irse sigue cayendo lo que estuviera en el aire, pero ya sin mano que lo lleve.
+    if (this.falling) this.heap.reach(this.handX, this.handY, this.handForce);
+    this.heapInPlay = this.falling || this.leaving.falls === true;
+    if (this.heapInPlay) this.heap.advance(this.step);
+    return total;
+  }
+
+  /** Se va la gravedad que los sostenía: los `count` caracteres en juego caen desde donde estén. */
+  private fall(count: number, time: number) {
+    const { heap, magnet, arriving, leaving } = this;
+    for (let j = 0; j < count; j++) {
+      const n = this.order[j];
+      const seen = this.lastSeen[n] === this.sketch - 1;
+      magnet.drop(n);
+      let x = this.lastX[n] + magnet.x;
+      let y = this.lastY[n] + magnet.y;
+      if (j < leaving.size) {
+        x += this.shapeLeanX;
+        y += this.shapeLeanY;
+      }
+      if (!seen) {
+        // Al volver a medir la pantalla no hay un antes: caen desde el ruido o desde fuera.
+        this.ambientAt(n, time);
+        x = this.atX;
+        y = j < this.alive ? this.atY : -this.fade[n] * this.height;
+      }
+      const glyph = seen ? this.lastGlyph[n] : EMPTY;
+      arriving.glyph[j] = glyph === EMPTY ? this.tumbling(n) : glyph;
+      this.dropAlpha[n] = seen ? this.lastAlpha[n] : 0;
+      this.dropScale[n] = seen ? this.lastScale[n] : 1;
+      // El sitio del que parten ya cuenta con el relevo que hubiera a medias.
+      this.carryX[n] = this.carryY[n] = this.carryAlpha[n] = 0;
+      heap.hang(j, x, y, this.fade[n] * FALL_STAGGER);
+    }
+    arriving.size = count;
+    heap.drop(count);
+  }
+
+  /** Un carácter caído: está donde lo hayan dejado la gravedad, los golpes y el visitante. */
+  private poseFallen(n: number, j: number) {
+    const { heap, arriving } = this;
+    if (j >= arriving.size) return false;
+    const settled = smoothstep(0, FALL_BRIGHTEN, heap.age);
+    this.poseX = heap.x[j];
+    this.poseY = heap.y[j];
+    this.poseGlyph = arriving.glyph[j];
+    this.poseTurn = heap.turn[j];
+    this.poseScale = lerp(this.dropScale[n], arriving.scale, settled);
+    this.poseAlpha = lerp(this.dropAlpha[n], this.offText(this.poseX, this.poseY), settled);
+    this.poseWild = 0;
+    this.poseLean = 0;
+    return true;
+  }
+
+  /**
+   * La pintura: nace del ruido en la intro, respira y, con `dissolve` (0–1), pasa a ser
+   * el logo. Funciona en ambos sentidos. Devuelve si el carácter `n` se ve.
+   */
+  private poseIntro(n: number, dissolve: number, time: number, still: boolean) {
+    if (!still && time < this.appear[n]) return false;
+    // Los caracteres que no forman el logo desaparecen uno a uno, sin
+    // transparencia: el logo queda sobre negro.
+    if (!this.inLogo[n] && dissolve > this.fade[n]) return false;
+    this.poseScale = 1;
+    this.poseAlpha = 1;
+    this.poseWild = 0;
+    this.poseLean = 0;
+
+    const toLogo = this.inLogo[n] ? easeInOutCubic(clamp((dissolve - this.logoDelay[n]) / LOGO_TRAVEL)) : 0;
+    if (toLogo > 0) {
+      this.settle(n, still ? ESCAPED : time);
+      this.logoPositionAt(n, toLogo);
+      this.poseAlpha = lerp(this.restAlpha, 1, toLogo);
+      this.poseGlyph = toLogo > 0.9 ? this.logoGlyph[n] : this.tumbling(n);
+      // La pintura no se inclina y el logo sí: lo toma por el camino, sin salto al llegar.
+      this.poseLean = toLogo;
+      return true;
+    }
+
+    const progress = still ? 1 : easeInOutCubic(clamp((time - this.departure[n]) / TIMING.travel));
+    if (progress < 1) {
+      this.positionAt(n, progress);
+      this.poseGlyph =
+        progress > 0.9 ? glyphFor(this.luminance[n], this.angle[n], this.coherence[n]) : this.tumbling(n);
+      return true;
+    }
+    this.settle(n, still ? ESCAPED : time);
+    this.breathe(n, time, this.life);
+    this.poseAlpha = this.restAlpha;
+    return true;
+  }
+
+  /**
+   * La pintura de vuelta, después de la intro: `emerge` (0–1) la forma desde el
+   * ruido de fondo, sin pasar por el logo. Cada carácter del ruido viaja a su sitio
+   * en la pintura; el resto aparece en el suyo, cada uno a su turno. En 0 se ve
+   * exactamente el ruido de la primera parada, así que el paso no tiene costura.
+   */
+  private poseGallery(n: number, emerge: number, time: number) {
+    const formed = easeInOutCubic(clamp((emerge - this.fade[n] * GALLERY_SPREAD) / (1 - GALLERY_SPREAD)));
+    const wanders = this.ambient[n] === 1;
+    if (!wanders && formed <= 0 && !(this.carry > 0 && this.lastSeen[n] === this.sketch - 1)) return false;
+
+    this.settle(n, time);
+    this.breathe(n, time, formed);
+    this.poseScale = 1;
+    this.poseAlpha = formed * this.restAlpha;
+    this.poseWild = 0;
+    this.poseLean = 0;
+    if (wanders) {
+      this.ambientAt(n, time);
+      this.poseX = lerp(this.atX, this.poseX, formed);
+      this.poseY = lerp(this.atY, this.poseY, formed);
+      this.poseScale = lerp(this.depthScale(), 1, formed);
+      this.poseAlpha =
+        lerp(this.depthAlpha() * this.clearAt(this.poseX, this.poseY), this.restAlpha, formed) *
+        lerp(this.seam, 1, smoothstep(SEAM_CLEAR, 1, formed));
+    }
+    if (formed <= 0.9) this.poseGlyph = wanders && formed < 0.1 ? this.ambientGlyph(n, time) : this.tumbling(n);
+    return true;
+  }
+
+  /**
+   * De la figura `leaving` a la `arriving`, con el ruido alrededor: `mix` (0–1) dice por dónde va
+   * y puede ir en ambos sentidos. `j` es la posición que le toca al carácter `n`.
+   */
+  private poseFigure(n: number, j: number, mix: number, time: number) {
+    const { leaving, arriving, leavingLift, arrivingLift } = this;
+    if (arriving.falls) return this.poseFallen(n, j);
+    const lives = j < this.alive;
+    const leaves = j < leaving.size;
+    const arrives = j < arriving.size;
+    this.poseAlpha = 1;
+    // Lo que no es figura no se deja ver sobre el texto.
+    this.poseWild = 0;
+
+    if (lives && leaves !== arrives) {
+      // Entra en la figura desde el ruido, o vuelve a él al salir.
+      const formed = leaves
+        ? 1 - easeInOutCubic(clamp((mix - this.logoDelay[n]) / LOGO_TRAVEL))
+        : drawn(arriving.turn[j], mix);
+      const shape = leaves ? leaving : arriving;
+      this.poseWild = 1 - formed;
+      this.ambientAt(n, time);
+      this.poseX = lerp(this.atX, shape.x[j], formed);
+      this.poseY = lerp(this.atY, shape.y[j] + (leaves ? leavingLift : arrivingLift), formed);
+      this.poseScale = lerp(this.depthScale(), shape.scale, formed);
+      this.poseAlpha =
+        lerp(this.depthAlpha() * this.clearAt(this.poseX, this.poseY), 1, formed) *
+        lerp(this.seam, 1, smoothstep(SEAM_CLEAR, 1, formed));
+      if (formed > 0.9) {
+        this.poseGlyph = shape.glyph[j];
+        this.poseAlpha *= this.glow(shape, j);
+      } else this.poseGlyph = formed < 0.1 ? this.ambientGlyph(n, time) : this.tumbling(n);
+    } else if (lives && !leaves) {
+      this.poseWild = 1;
+      this.ambientAt(n, time);
+      this.poseX = this.atX;
+      this.poseY = this.atY;
+      this.poseAlpha = this.depthAlpha() * this.clearAt(this.atX, this.atY) * this.seam * this.presence(n);
+      this.poseGlyph = this.ambientGlyph(n, time);
+      this.poseScale = this.depthScale();
+    } else if (leaves && arrives) {
+      const local = drawn(arriving.turn[j], mix);
+      this.poseX = lerp(leaving.x[j], arriving.x[j], local);
+      this.poseY = lerp(leaving.y[j] + leavingLift, arriving.y[j] + arrivingLift, local);
+      this.poseScale = lerp(leaving.scale, arriving.scale, local);
+      if (local < 0.1) {
+        this.poseGlyph = leaving.glyph[j];
+        this.poseAlpha = this.glow(leaving, j);
+      } else if (local > 0.9) {
+        this.poseGlyph = arriving.glyph[j];
+        this.poseAlpha = this.glow(arriving, j);
+      } else this.poseGlyph = this.tumbling(n);
+      // De camino pasa por detrás del texto, no por encima.
+      if (local < 1) this.poseAlpha *= lerp(this.offText(this.poseX, this.poseY), 1, smoothstep(0.9, 1, local));
+    } else if (leaves) {
+      this.poseX = leaving.x[j];
+      this.poseY = leaving.y[j] + leavingLift;
+      this.poseGlyph = leaving.glyph[j];
+      this.poseScale = leaving.scale;
+      this.poseAlpha =
+        mix > this.fade[n] ? 0 : this.glow(leaving, j) * (mix > 0 ? this.offText(this.poseX, this.poseY) : 1);
+    } else if (arrives) {
+      this.poseX = arriving.x[j];
+      this.poseY = arriving.y[j] + arrivingLift;
+      this.poseGlyph = arriving.glyph[j];
+      this.poseScale = arriving.scale;
+      this.poseAlpha = drawn(arriving.turn[j], mix) < 0.5 ? 0 : this.glow(arriving, j);
+    } else {
+      // Era de una figura que ya no está en juego: se apaga donde se quedó.
+      // Ese sitio ya cuenta con el relevo: sumarlo otra vez lo sacaría de la pantalla.
+      this.carryX[n] = this.carryY[n] = 0;
+      this.poseX = this.lastX[n];
+      this.poseY = this.lastY[n];
+      this.poseGlyph = this.tumbling(n);
+      this.poseScale = arriving.scale;
+      this.poseAlpha = 0;
+    }
+
+    if (leaves || arrives) {
+      this.float(n, lerp(leaves ? leaving.drift : 0, arrives ? arriving.drift : 0, mix), time);
+      if (this.loose > 0) this.letGo(n, lives, time);
+    }
+    this.poseLean = 1 - this.poseWild;
+    if (leaving.falls) {
+      // Se levantan tumbados y se enderezan por el camino.
+      this.poseLean *= mix;
+      const turn = leaves ? this.heap.turn[j] : 0;
+      this.poseTurn = Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - smoothstep(0, 0.7, mix));
+    }
+    return true;
+  }
+
+  /** Mece al carácter `n` de una figura que flota, hasta `reach` píxeles. */
+  private float(n: number, reach: number, time: number) {
+    if (reach <= 0) return;
+    const seed = this.noise[n];
+    this.poseX += Math.sin(time * (0.3 + seed * 0.5) + seed * 40) * reach;
+    this.poseY += Math.cos(time * (0.25 + seed * 0.4) + seed * 71) * reach;
+  }
+
+  /** Suelta en el ruido al carácter `n` de una figura, según lo suelta que esté (`loosen`). */
+  private letGo(n: number, lives: boolean, time: number) {
+    const free = easeInOutCubic(clamp((this.loose - this.logoDelay[n]) / LOGO_TRAVEL));
+    if (!lives) {
+      this.poseAlpha *= 1 - free;
+      return;
+    }
+    this.poseWild = lerp(this.poseWild, 1, free);
+    this.ambientAt(n, time);
+    this.poseX = lerp(this.poseX, this.atX, free);
+    this.poseY = lerp(this.poseY, this.atY, free);
+    this.poseScale = lerp(this.poseScale, this.depthScale(), free);
+    this.poseAlpha = lerp(
+      this.poseAlpha,
+      this.depthAlpha() * this.clearAt(this.poseX, this.poseY) * this.seam,
+      free,
+    );
+    if (free > 0.9) this.poseGlyph = this.ambientGlyph(n, time);
+    else if (free > 0.1) this.poseGlyph = this.tumbling(n);
+  }
+
+  /** Mientras viaja, un carácter no para de cambiar. */
+  private tumbling(n: number) {
+    return NOISE_INDEX[(this.flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
   }
 
   /**
@@ -625,180 +914,25 @@ export class Convergence {
     this.grabbing = false;
   }
 
-  /** Deja en `atX`, `atY` y `atAlpha` al carácter `n`, de camino si hubo un relevo. */
-  private carryOn(n: number, x: number, y: number, alpha: number) {
+  /** Si hubo un relevo, deja al carácter `n` de camino entre donde estaba y su pose. */
+  private carryOn(n: number) {
     if (this.opening) {
       const seen = this.lastSeen[n] === this.sketch - 1;
-      this.carryX[n] = seen ? this.lastX[n] - x : 0;
-      this.carryY[n] = seen ? this.lastY[n] - y : 0;
-      this.carryAlpha[n] = (seen ? this.lastAlpha[n] : 0) - alpha;
+      this.carryX[n] = seen ? this.lastX[n] - this.poseX : 0;
+      this.carryY[n] = seen ? this.lastY[n] - this.poseY : 0;
+      this.carryAlpha[n] = (seen ? this.lastAlpha[n] : 0) - this.poseAlpha;
     }
     if (this.carry > 0) {
-      x += this.carryX[n] * this.carry;
-      y += this.carryY[n] * this.carry;
-      alpha += this.carryAlpha[n] * this.carry;
+      this.poseX += this.carryX[n] * this.carry;
+      this.poseY += this.carryY[n] * this.carry;
+      this.poseAlpha += this.carryAlpha[n] * this.carry;
     }
-    this.lastX[n] = this.atX = x;
-    this.lastY[n] = this.atY = y;
-    this.lastAlpha[n] = this.atAlpha = alpha;
+    this.lastX[n] = this.poseX;
+    this.lastY[n] = this.poseY;
+    this.lastAlpha[n] = this.poseAlpha;
     this.lastSeen[n] = this.sketch;
-  }
-
-  /**
-   * La pintura de vuelta, después de la intro: `emerge` (0–1) la forma desde el
-   * ruido de fondo, sin pasar por el logo. Cada carácter del ruido viaja a su sitio
-   * en la pintura; el resto aparece en el suyo, cada uno a su turno. En 0 se ve
-   * exactamente el ruido de la primera parada, así que el paso no tiene costura.
-   */
-  renderGallery(time: number, emerge: number) {
-    const { batch } = this;
-    const { cellWidth } = this.atlas;
-    const flicker = Math.floor(time * 12);
-    const stirred = this.stir();
-    // Sin figuras de por medio: el ruido solo respeta el texto de la página.
-    this.emerging = -1;
-    this.closing = 0;
-    this.nearWeight = 0;
-    this.farWeight = 0;
-    this.follow(this.count);
-    let filled = 0;
-
-    for (let i = 0; i < this.count; i++) {
-      const from = this.fade[i] * GALLERY_SPREAD;
-      const formed = easeInOutCubic(clamp((emerge - from) / (1 - GALLERY_SPREAD)));
-      const wanders = this.ambient[i] === 1;
-      if (!wanders && formed <= 0 && !(this.carry > 0 && this.lastSeen[i] === this.sketch - 1)) continue;
-
-      // En su sitio, la pintura respira a lo largo de su pincelada, como en la intro.
-      const wave = Math.sin(this.phase[i] - time * 1.4) * formed;
-      const drift = wave * 0.2 * cellWidth;
-      this.settle(i, time);
-      let x = this.restX + this.dirX[i] * drift;
-      let y = this.restY + this.dirY[i] * drift;
-      let scale = 1;
-      let alpha = formed * this.restAlpha;
-      let glyph: number;
-
-      if (wanders) {
-        this.ambientAt(i, time);
-        x = lerp(this.atX, x, formed);
-        y = lerp(this.atY, y, formed);
-        scale = lerp(this.depthScale(), 1, formed);
-        alpha =
-          lerp(this.depthAlpha() * this.clearAt(x, y), this.restAlpha, formed) *
-          lerp(this.seam, 1, smoothstep(SEAM_CLEAR, 1, formed));
-      }
-
-      if (formed > 0.9) {
-        glyph =
-          i < this.escaping
-            ? glyphFor(this.luminance[i] + wave * 0.09 * this.coherence[i], this.angle[i], this.coherence[i])
-            : this.restGlyph;
-      } else if (wanders && formed < 0.1) glyph = this.ambientGlyph(i, time);
-      else glyph = NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
-
-      this.carryOn(i, x, y, alpha);
-      x = this.atX;
-      y = this.atY;
-      alpha = this.atAlpha;
-
-      if (stirred) {
-        this.pushAt(x, y, i, this.dirX[i], this.dirY[i]);
-        x += this.pushX;
-        y += this.pushY;
-        if (this.magnet.scrambled) glyph = this.ambientGlyph(i, time);
-      }
-
-      if (glyph === EMPTY || alpha < 0.01) continue;
-      batch[filled++] = x;
-      batch[filled++] = y;
-      batch[filled++] = glyph;
-      batch[filled++] = scale;
-      batch[filled++] = alpha;
-    }
-
-    // El color llega con la figura: mientras es ruido, apenas se tiñe.
-    this.flush(filled, emerge);
-  }
-
-  /**
-   * Draws the scene at `time` seconds. `still` skips motion entirely.
-   * `dissolve` (0–1) lleva de la pintura al logo y funciona en ambos sentidos.
-   */
-  render(time: number, still = false, dissolve = 0) {
-    const { batch } = this;
-    const { cellWidth } = this.atlas;
-    const t = still ? Infinity : time;
-    const life = still ? 0 : smoothstep(TIMING.lifeStart, TIMING.lifeStart + TIMING.lifeDuration, t);
-    const base = still ? 1 : easeInOutCubic(clamp((t - TIMING.colorStart) / TIMING.colorDuration));
-    const color = base * (1 - dissolve);
-    let filled = 0;
-
-    const flicker = Math.floor(time * 12);
-    const stirred = !still && this.stir();
-
-    for (let i = 0; i < this.count; i++) {
-      if (t < this.appear[i]) continue;
-      // Los caracteres que no forman el logo desaparecen uno a uno, sin
-      // transparencia: el logo queda sobre negro.
-      if (!this.inLogo[i] && dissolve > this.fade[i]) continue;
-      const toLogo = this.inLogo[i]
-        ? easeInOutCubic(clamp((dissolve - this.logoDelay[i]) / LOGO_TRAVEL))
-        : 0;
-      const progress = easeInOutCubic(clamp((t - this.departure[i]) / TIMING.travel));
-      let x: number;
-      let y: number;
-      let glyph: number;
-      let alpha = 1;
-      this.settle(i, still ? ESCAPED : time);
-
-      if (toLogo > 0) {
-        alpha = lerp(this.restAlpha, 1, toLogo);
-        this.logoPositionAt(i, toLogo);
-        // La pintura no se inclina y el logo sí: lo toma por el camino, sin salto al llegar.
-        x = this.atX + this.shapeLeanX * toLogo;
-        y = this.atY + this.shapeLeanY * toLogo;
-        glyph =
-          toLogo > 0.9
-            ? this.logoGlyph[i]
-            : NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
-      } else if (progress >= 1) {
-        const wave = life > 0 ? Math.sin(this.phase[i] - time * 1.4) * life : 0;
-        const drift = wave * 0.2 * cellWidth;
-        x = this.restX + this.dirX[i] * drift;
-        y = this.restY + this.dirY[i] * drift;
-        alpha = this.restAlpha;
-        glyph =
-          i < this.escaping
-            ? glyphFor(this.luminance[i] + wave * 0.09 * this.coherence[i], this.angle[i], this.coherence[i])
-            : this.restGlyph;
-      } else {
-        this.positionAt(i, progress);
-        x = this.atX;
-        y = this.atY;
-        glyph =
-          progress > 0.9
-            ? glyphFor(this.luminance[i], this.angle[i], this.coherence[i])
-            : NOISE_INDEX[(flicker + ((this.noise[i] * 997) | 0)) % NOISE_INDEX.length];
-      }
-
-      if (stirred) {
-        // La pintura se corre a lo largo de su pincelada, como si el scroll moviera el pincel.
-        this.pushAt(x, y, i, this.dirX[i], this.dirY[i]);
-        x += this.pushX;
-        y += this.pushY;
-        if (this.magnet.scrambled) glyph = this.ambientGlyph(i, time);
-      }
-
-      if (glyph === EMPTY) continue;
-      batch[filled++] = x;
-      batch[filled++] = y;
-      batch[filled++] = glyph;
-      batch[filled++] = 1;
-      batch[filled++] = alpha;
-    }
-
-    this.flush(filled, color);
+    this.lastGlyph[n] = this.poseGlyph;
+    this.lastScale[n] = this.poseScale;
   }
 
   /**
@@ -827,10 +961,19 @@ export class Convergence {
     if (this.restGlyph === EMPTY) this.restGlyph = this.ambientGlyph(n, time);
   }
 
-  /** Manda a dibujar los `filled` valores que ya están en la lista. */
-  private flush(filled: number, color: number) {
-    this.drawn = filled / GLYPH_STRIDE;
-    this.renderer.draw(this.batch, this.drawn, color, this.opacity);
+  /**
+   * La pintura respira a lo largo de su pincelada, tanto como diga `life` (0–1). Parte
+   * del sitio que dejó `settle`.
+   */
+  private breathe(n: number, time: number, life: number) {
+    const wave = life > 0 ? Math.sin(this.phase[n] - time * 1.4) * life : 0;
+    const drift = wave * 0.2 * this.atlas.cellWidth;
+    this.poseX = this.restX + this.dirX[n] * drift;
+    this.poseY = this.restY + this.dirY[n] * drift;
+    this.poseGlyph =
+      n < this.escaping
+        ? glyphFor(this.luminance[n] + wave * 0.09 * this.coherence[n], this.angle[n], this.coherence[n])
+        : this.restGlyph;
   }
 
   /** Si el visitante altera este fotograma, lo abre en el imán. */
@@ -910,7 +1053,7 @@ export class Convergence {
    * igual esté como esté atenuado el lienzo entero.
    */
   private depthAlpha() {
-    return Math.min(1, lerp(this.depthAlphas[0], this.depthAlphas[1], this.near) * this.boost);
+    return lerp(this.depthAlphas[0], this.depthAlphas[1], this.near ** DEPTH_ALPHA_CURVE) * this.boost;
   }
 
   /** Tamaño de ese mismo carácter, según lo cerca que está. */
@@ -931,18 +1074,28 @@ export class Convergence {
   private clearAt(x: number, y: number) {
     const margin = this.atlas.cellHeight * CALM_MARGIN;
     let quiet = Math.max(
-      this.nearWeight * inside(this.nearBox, x, y, margin),
-      this.farWeight * inside(this.farBox, x, y, margin),
+      this.leavingWeight * around(this.leaving, x, y - this.leavingLift, margin),
+      this.arrivingWeight * around(this.arriving, x, y - this.arrivingLift, margin),
     );
     // En el cierre, de la franja hacia abajo queda en negro: el ruido se queda arriba.
     quiet = Math.max(
       quiet,
       this.closing * smoothstep(this.safeHeight * CLOSING_QUIET[0], this.safeHeight * CLOSING_QUIET[1], y),
     );
+    return Math.min(1 - quiet, this.offText(x, y));
+  }
+
+  /** Lo mismo, pero solo por el texto de la página: 0 encima de él. */
+  private offText(x: number, y: number) {
     const { zones } = this;
+    const margin = this.atlas.cellHeight * CALM_MARGIN;
+    let quiet = 0;
     for (let z = 0; z < this.zoneCount * CALM_STRIDE && quiet < 1; z += CALM_STRIDE) {
-      const outside = Math.max(zones[z] - x, x - zones[z + 2], zones[z + 1] - y, y - zones[z + 3], 0);
-      quiet = Math.max(quiet, 1 - smoothstep(0, margin, outside));
+      const aside = Math.max(zones[z] - x, x - zones[z + 2], 0);
+      const apart = Math.max(zones[z + 1] - y, y - zones[z + 3], 0);
+      if (aside >= margin || apart >= margin) continue;
+      // En línea recta, y no por ejes: así las esquinas quedan redondas y no se ve una caja.
+      quiet = Math.max(quiet, zones[z + 4] * (1 - smoothstep(0, margin, Math.hypot(aside, apart))));
     }
     return 1 - quiet;
   }
@@ -1157,9 +1310,7 @@ export class Convergence {
   private buildFormations(
     logo: HTMLImageElement,
     symbols: readonly SymbolArt[],
-    portrait: boolean,
     pixelRatio: number,
-    textEdge: number,
     density: number,
   ) {
     const { count } = this;
@@ -1169,6 +1320,10 @@ export class Convergence {
     this.lastY = new Float32Array(count);
     this.lastAlpha = new Float32Array(count);
     this.lastSeen = new Int32Array(count);
+    this.lastGlyph = new Uint8Array(count);
+    this.lastScale = new Float32Array(count);
+    this.dropAlpha = new Float32Array(count);
+    this.dropScale = new Float32Array(count);
     this.carryX = new Float32Array(count);
     this.carryY = new Float32Array(count);
     this.carryAlpha = new Float32Array(count);
@@ -1210,10 +1365,17 @@ export class Convergence {
       this.ambientY[n] = random() * this.height;
     }
 
+    const seeds = Float32Array.from(this.order, (n) => this.noise[n]);
+    this.heap.reset(seeds, this.atlas.cellHeight, this.width, this.height);
+    this.falling = false;
+    this.heapInPlay = false;
+
     this.formations = [
       this.logoFormation(logo, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
       emptyFormation(),
-      ...symbols.map((symbol) => this.artFormation(symbol, portrait, pixelRatio, textEdge)),
+      ...symbols.map((symbol) =>
+        symbol.falling ? this.heapFormation() : this.artFormation(symbol, pixelRatio),
+      ),
       this.logoFormation(logo, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
     ];
 
@@ -1248,6 +1410,10 @@ export class Convergence {
 
     const shape = this.maskFormation(cols, rows, 1, top, (context) => {
       context.drawImage(logo, 0, 0, cols, rows);
+      // Con pocas celdas, el círculo de la imagen sale torcido o abierto: se traza aparte.
+      const left = Math.floor(LOGO_BAR_END * cols);
+      context.clearRect(left, 0, cols - left, rows);
+      traceRing(cols, rows, (col, row) => context.fillRect(col, row, 1, 1));
     });
     if (bottom === undefined || shape.size < 1) return shape;
     // El dibujo no llena su cuadro: se mide dónde acaba de verdad y se desplaza.
@@ -1258,13 +1424,10 @@ export class Convergence {
 
   /** Convierte un dibujo de arte ASCII en figura: cada carácter ocupa su celda. */
   private artFormation(
-    { art, parts = [], trace = (row, col) => row * 1000 + col }: SymbolArt,
-    portrait: boolean,
+    { art, slot, parts = [], trace = (row, col) => row * 1000 + col, place, floating }: SymbolArt,
     pixelRatio: number,
-    textEdge: number,
   ): Formation {
-    const { width, safeHeight: height, count } = this;
-    const box = portrait ? SYMBOL_TALL : SYMBOL_WIDE;
+    const { count } = this;
     const rows = art.length;
     const cols = Math.max(0, ...art.map((line) => line.length));
     if (rows < 1 || cols < 1) return emptyFormation();
@@ -1272,8 +1435,8 @@ export class Convergence {
     // Crece hasta llenar su hueco, pero nunca encoge por debajo de la letra normal.
     const scale = clamp(
       Math.min(
-        (width * box.width) / (cols * this.atlas.cellWidth),
-        (height * box.height) / (rows * this.atlas.cellHeight),
+        slot.width / (cols * this.atlas.cellWidth),
+        slot.height / (rows * this.atlas.cellHeight),
       ),
       1,
       SYMBOL_MAX_SCALE,
@@ -1283,24 +1446,24 @@ export class Convergence {
     // En píxeles enteros de pantalla: a medio píxel, dos caracteres vecinos pintan
     // la misma columna y aparece una raya entre ellos.
     const snap = (value: number) => Math.round(value * pixelRatio) / pixelRatio;
-    const centered = width * box.x - (cols * cellWidth) / 2;
-    // En vertical va encima del texto: ahí la columna no cuenta.
-    const left = snap(portrait ? centered : Math.min(centered, textEdge + SYMBOL_MAX_GAP));
-    const top = snap(height * box.y - (rows * cellHeight) / 2);
+    const left = snap(slot.left + (slot.width - cols * cellWidth) / 2);
+    const top = snap(slot.top + (slot.height - rows * cellHeight) / 2);
 
     const x = new Float32Array(count);
     const y = new Float32Array(count);
     const glyph = new Uint8Array(count);
     const part = new Uint8Array(count);
     const keys = new Float32Array(count);
+    const area = { rows: slot.height / cellHeight, cols: slot.width / cellWidth };
     let size = 0;
 
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < art[row].length && size < count; col++) {
         const index = GLYPHS.indexOf(art[row][col]);
         if (index < 0) continue;
-        x[size] = left + (col + 0.5) * cellWidth;
-        y[size] = top + (row + 0.5) * cellHeight;
+        const [atRow, atCol] = place?.(row, col, area) ?? [row, col];
+        x[size] = left + (atCol + 0.5) * cellWidth;
+        y[size] = top + (atRow + 0.5) * cellHeight;
         glyph[size] = index;
         keys[size] = trace(row, col, rows, cols, art[row][col]);
         part[size] =
@@ -1310,7 +1473,23 @@ export class Convergence {
     }
 
     const turn = turnsOf(keys, size);
-    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part, parts: parts.length };
+    const drift = floating ? this.atlas.cellHeight * AMBIENT_DRIFT : 0;
+    const shape = { x, y, size, glyph, turn, scale, part, parts: parts.length, drift };
+    const box = boxOf(x, y, size);
+    return { ...shape, box, halo: haloOf(shape, box, this.atlas.cellHeight) };
+  }
+
+  /** Una figura sin dibujo: sus posiciones son, en cada momento, las de los caracteres caídos. */
+  private heapFormation(): Formation {
+    return {
+      ...emptyFormation(),
+      x: this.heap.x,
+      y: this.heap.y,
+      glyph: new Uint8Array(this.count),
+      turn: new Float32Array(this.count),
+      part: new Uint8Array(this.count),
+      falls: true,
+    };
   }
 
   /** Convierte en celdas lo que `draw` pinta en una capa del tamaño de la figura. */
@@ -1357,10 +1536,10 @@ export class Convergence {
     }
 
     const turn = turnsOf(keys, size);
-    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part: new Uint8Array(count), parts: 0 };
+    return { x, y, size, glyph, turn, scale, box: boxOf(x, y, size), part: new Uint8Array(count), parts: 0, drift: 0 };
   }
 
-  /** Deja en `atX`/`atY` el punto del viaje de la pintura al logo. */
+  /** Deja en `poseX`/`poseY` el punto del viaje de la pintura al logo. */
   private logoPositionAt(n: number, progress: number) {
     const startX = this.restX;
     const startY = this.restY;
@@ -1369,19 +1548,19 @@ export class Convergence {
     const distance = Math.sqrt((endX - startX) ** 2 + (endY - startY) ** 2);
     const controlX = (startX + endX) / 2 + this.dirX[n] * distance * LOGO_ARC;
     const controlY = (startY + endY) / 2 + this.dirY[n] * distance * LOGO_ARC;
-    this.atX = lerp(lerp(startX, controlX, progress), lerp(controlX, endX, progress), progress);
-    this.atY = lerp(lerp(startY, controlY, progress), lerp(controlY, endY, progress), progress);
+    this.poseX = lerp(lerp(startX, controlX, progress), lerp(controlX, endX, progress), progress);
+    this.poseY = lerp(lerp(startY, controlY, progress), lerp(controlY, endY, progress), progress);
   }
 
-  /** Deja en `atX`/`atY` el punto del viaje del ruido a la pintura. */
+  /** Deja en `poseX`/`poseY` el punto del viaje del ruido a la pintura. */
   private positionAt(n: number, progress: number) {
     const base = n * POINTS * 2;
     const path = this.path;
 
     if (progress < SWEEP) {
       const t = easeOutCubic(progress / SWEEP);
-      this.atX = lerp(path[base], path[base + 2], t);
-      this.atY = lerp(path[base + 1], path[base + 3], t);
+      this.poseX = lerp(path[base], path[base + 2], t);
+      this.poseY = lerp(path[base + 1], path[base + 3], t);
       return;
     }
 
@@ -1389,8 +1568,8 @@ export class Convergence {
     const segment = Math.min(Math.floor(along), POINTS - 3);
     const t = along - segment;
     const a = base + (segment + 1) * 2;
-    this.atX = lerp(path[a], path[a + 2], t);
-    this.atY = lerp(path[a + 1], path[a + 3], t);
+    this.poseX = lerp(path[a], path[a + 2], t);
+    this.poseY = lerp(path[a + 1], path[a + 3], t);
   }
 
   private fieldIndex(x: number, y: number) {
@@ -1405,6 +1584,29 @@ export class Convergence {
 const drawn = (turn: number, mix: number) =>
   easeInOutCubic(clamp((mix - turn * (1 - FORM_TRAVEL)) / FORM_TRAVEL));
 
+/**
+ * Las celdas del círculo del logo en un cuadro de `cols` × `rows`: ocupa un número entero de
+ * ellas, así que sale simétrico, y su contorno siempre se cierra.
+ */
+function traceRing(cols: number, rows: number, fill: (col: number, row: number) => void) {
+  const wide = Math.round(LOGO_RING.outer * 2 * cols);
+  const tall = Math.round(LOGO_RING.outer * 2 * rows);
+  const left = Math.round(LOGO_RING.x * cols - wide / 2);
+  const top = Math.round(LOGO_RING.y * rows - tall / 2);
+  /** Si la celda queda dentro de un círculo que mide `part` (0–1) del exterior. */
+  const within = (col: number, row: number, part = 1) =>
+    Math.hypot((col * 2 + 1) / wide - 1, (row * 2 + 1) / tall - 1) <= part;
+
+  for (let row = 0; row < tall; row++) {
+    for (let col = 0; col < wide; col++) {
+      if (!within(col, row)) continue;
+      const enclosed =
+        within(col - 1, row) && within(col + 1, row) && within(col, row - 1) && within(col, row + 1);
+      if (!enclosed || !within(col, row, LOGO_RING.inner / LOGO_RING.outer)) fill(left + col, top + row);
+    }
+  }
+}
+
 /** Un rectángulo que no contiene nada: el de una figura vacía. */
 const NO_BOX = [Infinity, Infinity, -Infinity, -Infinity] as const;
 
@@ -1418,6 +1620,7 @@ const emptyFormation = (): Formation => ({
   box: NO_BOX,
   part: new Uint8Array(0),
   parts: 0,
+  drift: 0,
 });
 
 /** Rectángulo que ocupan las primeras `size` posiciones. */
@@ -1434,6 +1637,47 @@ function boxOf(x: Float32Array, y: Float32Array, size: number): Formation["box"]
     bottom = Math.max(bottom, y[j]);
   }
   return [left, top, right, bottom];
+}
+
+/** Silueta de una figura: cada carácter apaga un círculo, y entre todos la cubren sin huecos. */
+function haloOf(
+  { x, y, size, scale }: Pick<Formation, "x" | "y" | "size" | "scale">,
+  box: Formation["box"],
+  cellHeight: number,
+): Halo | undefined {
+  if (size < 1) return undefined;
+  // Hasta aquí llega el carácter siguiente: entre dos vecinos no puede colarse el ruido.
+  const core = cellHeight * scale * 0.75;
+  const reach = core + cellHeight * HALO_MARGIN;
+  const step = cellHeight / 2;
+  const left = box[0] - reach;
+  const top = box[1] - reach;
+  const cols = Math.ceil((box[2] + reach - left) / step) + 1;
+  const rows = Math.ceil((box[3] + reach - top) / step) + 1;
+  const quiet = new Float32Array(cols * rows);
+  for (let j = 0; j < size; j++) {
+    const fromCol = Math.max(0, Math.floor((x[j] - reach - left) / step));
+    const toCol = Math.min(cols - 1, Math.ceil((x[j] + reach - left) / step));
+    const fromRow = Math.max(0, Math.floor((y[j] - reach - top) / step));
+    const toRow = Math.min(rows - 1, Math.ceil((y[j] + reach - top) / step));
+    for (let row = fromRow; row <= toRow; row++) {
+      for (let col = fromCol; col <= toCol; col++) {
+        const distance = Math.hypot(left + col * step - x[j], top + row * step - y[j]);
+        const at = row * cols + col;
+        quiet[at] = Math.max(quiet[at], 1 - smoothstep(core, reach, distance));
+      }
+    }
+  }
+  return { left, top, step, cols, rows, quiet };
+}
+
+/** Cuánto apaga una figura el ruido en un punto: por su silueta si la tiene, o por su rectángulo. */
+function around({ box, halo }: Formation, x: number, y: number, margin: number) {
+  if (!halo) return inside(box, x, y, margin);
+  const col = Math.round((x - halo.left) / halo.step);
+  const row = Math.round((y - halo.top) / halo.step);
+  if (col < 0 || row < 0 || col >= halo.cols || row >= halo.rows) return 0;
+  return halo.quiet[row * halo.cols + col];
 }
 
 /** De las claves de cada celda a su turno, de 0 a 1. */

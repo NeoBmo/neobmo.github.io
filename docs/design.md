@@ -57,9 +57,29 @@ Todos crecen con la pantalla. La jerarquía sale del tamaño, el peso y el gris,
   `--measure-panel` para un panel, `--measure-reading` para una página de lectura y
   `--measure-sheet` para la ventana.
 
-**En horizontal**, el texto va a la izquierda y la figura a su derecha, junto a la columna y no
-pegada al borde. **En vertical**, la figura va arriba y el texto abajo, a `--scene-lift` del borde.
-La frontera es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque
+**En horizontal**, el texto y la figura forman un solo bloque centrado, y cambian de lado en cada
+escena: los caracteres cruzan la pantalla para armar la siguiente. **En vertical**, la figura va
+arriba y el texto abajo, a `--scene-lift` del borde. El hueco de la figura es `.scene__figure`; el
+lienzo dibuja donde diga la página.
+
+**El recorrido** ([`Tour.astro`](../src/components/Tour.astro)) cuenta el método en actos y no se
+parece a un proyecto a propósito: un proyecto enseña un resultado; el recorrido, cómo se llega a él.
+
+- **Empieza con un entreacto** (`pause`): el ruido cae al suelo, la pantalla queda vacía y solo se lee
+  una frase. Es la única parada sin figura, y por eso se nota que empieza otra cosa.
+- **La caída es de verdad** ([`heap.ts`](../src/lib/ascii/heap.ts)): cae lo que hubiera en pantalla, y
+  la gravedad, los choques y el rozamiento deciden dónde acaba; no hay un dibujo final. El puntero o el
+  dedo levantan un puñado y el clic abre un hueco. El primer actor se arma con lo que quedó en el suelo.
+- **La frase del entreacto se escribe** ([`typewriter.ts`](../src/scripts/typewriter.ts)) con el ritmo
+  del saludo del inicio. Lo que falta ya ocupa su sitio, invisible: nada se mueve y un lector de
+  pantalla lee la frase entera.
+- **Después la vista se queda quieta** y cada gesto cambia la frase y la figura, siempre con los mismos
+  caracteres.
+- **En pantalla va en palabras de todos los días**, sin etiquetas ni definiciones debajo. Las palabras
+  técnicas se explican en la ventana de lectura, que acaba en un glosario.
+- **Cada acto se entiende solo**, también si se llega por un enlace sin haber visto los proyectos.
+
+La frontera entre horizontal y vertical es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque
 CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
 
 ## La pintura
@@ -76,7 +96,8 @@ CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
 
 ## Enlaces y botones
 
-- Un enlace se subraya. Un botón va entre corchetes, como `[ cerrar ]`.
+- Cada signo dice qué va a pasar. Lo que actúa aquí mismo va entre corchetes: `[ cerrar ]`,
+  `[ Leer más ]`. Lo que lleva a otro sitio se subraya, y en los proyectos acaba en `→`.
 - La excepción es el botón que activa la inclinación del teléfono: va subrayado y en gris, y
   no se invierte al pulsarlo: es un extra, no una invitación.
 - Al pulsar se invierten negro y blanco, como lo seleccionado en una terminal. Los puntos del
@@ -110,8 +131,11 @@ Las piezas que entran juntas lo hacen por turnos, separadas por `--stagger`, o p
 `--stagger-tight` si son muchas y pequeñas. Se animan `transform` y
 `opacity`, que no obligan al navegador a recolocar nada.
 
-**Lienzo.** El scroll elige la figura, pero no la mueve: cada cambio tiene su reloj y dura lo
-mismo se llegue como se llegue (`FORM_SECONDS`, `GALLERY_SECONDS`). Cada figura se dibuja en el
+El texto llega del lado al que se viaja: de abajo al bajar, de arriba al subir.
+
+**Lienzo.** El scroll elige la figura y la lleva con su texto, pero no marca el ritmo: cada cambio
+tiene su reloj y dura lo mismo se llegue como se llegue (`FORM_SECONDS`, `GALLERY_SECONDS`). Los
+caracteres pasan por detrás del texto, nunca por encima. Cada figura se dibuja en el
 orden en que se trazaría a mano.
 
 **Con el visitante.** El puntero atrae; el clic o el toque aparta. El desorden queda y se

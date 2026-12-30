@@ -1,30 +1,35 @@
 /**
  * Segundos de la intro, que corre sola: el caos forma la pintura (0–1,5), se
- * contempla (hasta 5,5), se disuelve en el logo (5,5–6,2) y el logo se deshace en
- * el ruido (6,3–7) mientras la terminal empieza a escribir. La página se abre
- * cuando su primera toma se ha podido leer (`firstTakeRead`).
+ * contempla (hasta 5,5), se disuelve en el logo (5,5–6,2), que se aprecia un momento
+ * y se deshace en el ruido (7,4–8,1) mientras la terminal empieza a escribir. La
+ * página se abre cuando su primera toma se ha podido leer (`firstTakeRead`). Es una
+ * presentación: ningún gesto la acelera.
  */
 export const DISSOLVE_START = 5.5;
 export const DISSOLVE_DURATION = 0.7;
 export const LOGO_AT = DISSOLVE_START + DISSOLVE_DURATION;
 
 /** Lo que el logo se sostiene antes de deshacerse, y lo que tarda en hacerlo. */
-export const LOGO_HOLD = 0.1;
+export const LOGO_HOLD = 1.2;
 export const RELEASE_DURATION = 0.7;
 /** Con el logo formado, lo que espera la terminal antes de escribir. */
-export const GREETING_DELAY = 0.3;
+export const GREETING_DELAY = 1.4;
 /**
  * Al abrirse la página, la vista baja sola de la pintura a «Sobre mí»: es el
  * primer tramo del viaje. Lo que tarda, en segundos.
  */
 export const ARRIVAL_DURATION = 1.2;
 
-/** Un gesto durante la intro la acelera de forma gradual hasta este ritmo. */
-export const MAX_RATE = 8;
-/** Qué tan rápido el ritmo alcanza su objetivo, por segundo. */
-export const RATE_RESPONSE = 2.5;
 /** Segundos que tarda una figura en convertirse en otra, se llegue como se llegue. */
-export const FORM_SECONDS = 1.5;
+export const FORM_SECONDS = 1.1;
+/** En vertical, menos: el camino es corto y el dedo tiene prisa. */
+export const FORM_SECONDS_TALL = 0.8;
+/** Cuánto acompaña una figura al texto de su escena al desplazarse (1, igual), y en vertical. */
+export const FIGURE_FOLLOW = 0.55;
+export const FIGURE_FOLLOW_TALL = 0.9;
+/** Parte de la pantalla que ocupa una escena cuando el ruido empieza a abrirle sitio, y cuando acaba. */
+export const CALM_FROM = 0.3;
+export const CALM_TO = 0.85;
 /** Segundos que tarda la pintura en volver a formarse, y en deshacerse al irse. */
 export const GALLERY_SECONDS = 1.4;
 export const GALLERY_EXIT_SECONDS = 0.7;

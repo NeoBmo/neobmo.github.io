@@ -14,8 +14,8 @@ export interface GlyphStage {
   grid: { x: number; y: number; width: number; height: number };
 }
 
-/** Valores por carácter en la lista que recibe `draw`: x, y, glifo, escala y opacidad. */
-export const GLYPH_STRIDE = 5;
+/** Valores por carácter en la lista que recibe `draw`: x, y, glifo, escala, opacidad y giro en radianes. */
+export const GLYPH_STRIDE = 6;
 const BYTES = Float32Array.BYTES_PER_ELEMENT;
 
 export interface GlyphRenderer {
@@ -54,11 +54,13 @@ export function createGlyphRenderer(
 const VERTEX = `
 attribute vec4 glyph;
 attribute float fade;
+attribute float turn;
 uniform vec2 viewport;
 uniform float pointSize;
 uniform float glyphCount;
 varying float offset;
 varying float visible;
+varying vec2 facing;
 
 void main() {
   vec2 clip = glyph.xy / viewport * 2.0 - 1.0;
@@ -66,6 +68,7 @@ void main() {
   gl_PointSize = pointSize * glyph.w;
   offset = glyph.z / glyphCount;
   visible = fade;
+  facing = vec2(cos(turn), sin(turn));
 }`;
 
 const FRAGMENT = `
@@ -85,14 +88,19 @@ uniform float color;
 uniform float opacity;
 varying float offset;
 varying float visible;
+varying vec2 facing;
 
 void main() {
-  float u = (gl_PointCoord.x - 0.5) / aspect + 0.5;
-  if (u < 0.0 || u > 1.0) discard;
+  // El punto no gira: se gira el sitio del que se lee el carácter.
+  vec2 at = gl_PointCoord - 0.5;
+  at = vec2(at.x * facing.x + at.y * facing.y, at.y * facing.x - at.x * facing.y);
+  float u = at.x / aspect + 0.5;
+  float v = at.y + 0.5;
+  if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) discard;
   // Medio píxel hacia dentro: en el borde exacto de la celda se colaría el
   // carácter vecino del atlas y dejaría una raya.
   u = clamp(u, inset, 1.0 - inset);
-  float alpha = texture2D(atlas, vec2(offset + u / glyphCount, gl_PointCoord.y)).a * opacity * visible;
+  float alpha = texture2D(atlas, vec2(offset + u / glyphCount, v)).a * opacity * visible;
   vec2 pixel = vec2(gl_FragCoord.x, canvasHeight - gl_FragCoord.y);
   vec3 tint = texture2D(paint, (pixel - grid.xy) / grid.zw).rgb;
   gl_FragColor = vec4(mix(vec3(1.0), tint, color) * alpha, alpha);
@@ -150,6 +158,9 @@ function webglRenderer(
     const fade = gl.getAttribLocation(program, "fade");
     gl.enableVertexAttribArray(fade);
     gl.vertexAttribPointer(fade, 1, gl.FLOAT, false, GLYPH_STRIDE * BYTES, 4 * BYTES);
+    const turn = gl.getAttribLocation(program, "turn");
+    gl.enableVertexAttribArray(turn);
+    gl.vertexAttribPointer(turn, 1, gl.FLOAT, false, GLYPH_STRIDE * BYTES, 5 * BYTES);
 
     atlasTexture = texture(0);
     paintTexture = texture(1);
@@ -238,11 +249,19 @@ function canvasRenderer(canvas: HTMLCanvasElement, context: CanvasRenderingConte
         // Un valor por encima de 1 no se aplicaría: aquí el pulso no puede brillar
         // más que el resto, así que el respaldo no lo enciende.
         context.globalAlpha = Math.min(1, glyphs[i + 4]);
+        const turn = glyphs[i + 5];
+        if (turn !== 0) {
+          context.save();
+          context.translate(glyphs[i], glyphs[i + 1]);
+          context.rotate(turn);
+          context.translate(-glyphs[i], -glyphs[i + 1]);
+        }
         context.drawImage(
           atlas.canvas,
           glyphs[i + 2] * sourceWidth, 0, sourceWidth, sourceHeight,
           glyphs[i] - drawWidth / 2, glyphs[i + 1] - drawHeight / 2, drawWidth, drawHeight,
         );
+        if (turn !== 0) context.restore();
       }
 
       context.globalAlpha = 1;

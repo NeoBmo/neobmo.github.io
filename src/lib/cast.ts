@@ -9,10 +9,12 @@ export class Cast {
   mix = 1;
   private goal: 0 | 1 = 1;
   private readonly seconds: number;
+  private readonly oneWay: ReadonlySet<number>;
 
-  /** `seconds` es lo que tarda un cambio completo. */
-  constructor(first: number, seconds: number) {
+  /** `seconds` es lo que tarda un cambio completo. Los de `oneWay` no se pueden desandar: no hay caída hacia arriba. */
+  constructor(first: number, seconds: number, oneWay: ReadonlySet<number> = new Set()) {
     this.seconds = seconds;
+    this.oneWay = oneWay;
     this.from = first;
     this.to = first;
   }
@@ -33,7 +35,8 @@ export class Cast {
   aim(figure: number): boolean {
     if (figure === this.current) return false;
     // Volver a la que salía es desandar el camino.
-    if (this.moving && figure === (this.goal ? this.from : this.to)) {
+    const reversible = !this.oneWay.has(this.from) && !this.oneWay.has(this.to);
+    if (this.moving && reversible && figure === (this.goal ? this.from : this.to)) {
       this.goal = this.goal ? 0 : 1;
       return false;
     }

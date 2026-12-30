@@ -13,6 +13,7 @@
 
   /* Espacio y retícula. Los anchos van en caracteres: es una página de texto. */
   --space-gutter: clamp(1rem, 0.6rem + 2vw, 2.5rem);
+  --space-scene: clamp(2.5rem, 7vw, 7rem);
   --measure-scene: 40ch;
   --measure-panel: 44ch;
   --measure-reading: 68ch;

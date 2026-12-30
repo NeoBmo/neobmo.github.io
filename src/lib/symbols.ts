@@ -1,8 +1,22 @@
 /**
- * Símbolos de los proyectos, dibujados con los caracteres del lienzo. Cada
+ * Símbolos de las escenas, dibujados con los caracteres del lienzo. Cada
  * carácter que no es un espacio ocupa una celda; todos deben existir en `GLYPHS`.
  */
-export const SYMBOL_NAMES = ["notebook", "ledger", "tag", "phone", "loop", "skills", "stairs"] as const;
+export const SYMBOL_NAMES = [
+  "notebook",
+  "ledger",
+  "tag",
+  "phone",
+  "fallen",
+  "agent",
+  "sheet",
+  "sizes",
+  "lock-loose",
+  "lock",
+  "lock-broken",
+  "lock-tested",
+  "loop",
+] as const;
 
 export type SymbolName = (typeof SYMBOL_NAMES)[number];
 
@@ -15,18 +29,53 @@ export type SymbolPart = readonly [row: number, col: number, width: number];
  */
 export type SymbolTrace = (row: number, col: number, rows: number, cols: number, char: string) => number;
 
+/**
+ * Dónde se dibuja una celda que no va en su sitio, en filas y columnas del símbolo. `area` es lo
+ * que mide su hueco en la página, en celdas: puede salirse del símbolo, pero no del hueco.
+ */
+export type SymbolPlace = (
+  row: number,
+  col: number,
+  area: { rows: number; cols: number },
+) => readonly [row: number, col: number];
+
 /** Como se escribe: de izquierda a derecha y de arriba abajo. */
 const reading: SymbolTrace = (row, col) => row * 1000 + col;
 /** De izquierda a derecha, trazo a trazo. */
 const across: SymbolTrace = (row, col) => col * 1000 + row;
-/** De abajo arriba, subiendo cada peldaño. */
-const climbing: SymbolTrace = (row, col) => col * 1000 - row;
 /** Una vuelta en el sentido de las agujas del reloj, desde la esquina de arriba. */
 const around: SymbolTrace = (row, col, rows, cols) => {
   // Una celda es el doble de alta que de ancha.
   const turn = Math.atan2((row - (rows - 1) / 2) * 2, col - (cols - 1) / 2);
   const start = Math.atan2(1 - rows, (1 - cols) / 2);
   return (turn - start + Math.PI * 2 + 1e-6) % (Math.PI * 2);
+};
+
+/**
+ * Un candado: lo que se protege. Es el mismo en todo el recorrido; lo que cambia es dónde está
+ * cada carácter, y por eso se le ve armarse y romperse.
+ */
+const LOCK = [
+  "    +-------+    ",
+  "   /  +---+  \\   ",
+  "   | |     | |   ",
+  "   | |     | |   ",
+  "+--+-+-----+-+--+",
+  "| :  :  :  :  : |",
+  "| :  : [#] :  : |",
+  "| :  :  #  :  : |",
+  "| :  :  :  :  : |",
+  "+---------------+",
+];
+/** Dónde se abre el agujero, en filas y columnas, y hasta dónde llega el golpe, en columnas. */
+const BLOW = { row: 5.5, col: 14, reach: 7.5 };
+/** Lo lejos que está una celda del golpe, en columnas: una fila mide el doble. */
+const fromBlow = (row: number, col: number) => Math.hypot((row - BLOW.row) * 2, col - BLOW.col);
+
+/** Un número de 0 a 1 que siempre es el mismo para la misma celda. */
+const chance = (row: number, col: number, salt: number) => {
+  const value = Math.sin(row * 127.1 + col * 311.7 + salt * 74.7) * 43758.5453;
+  return value - Math.floor(value);
 };
 
 export const SYMBOLS: Record<SymbolName, readonly string[]> = {
@@ -64,6 +113,51 @@ export const SYMBOLS: Record<SymbolName, readonly string[]> = {
     String.raw`   \   /        /   `,
     String.raw`      /             `,
   ],
+  // No tiene dibujo: son los caracteres que haya en pantalla, caídos al suelo.
+  fallen: [],
+  // Una ventana de chat a la que le salen brazos y piernas: ya no solo responde.
+  agent: [
+    "    +-------------+    ",
+    "    | -  -  -     |    ",
+    "    +-------------+    ",
+    "  +-|   #     #   |-+  ",
+    "  | |             | |  ",
+    "  | |    \\___/    | |  ",
+    " [#]|             |[#] ",
+    "    +--+-------+--+    ",
+    "       |       |       ",
+    "      _|       |_      ",
+  ],
+  // Una hoja con la esquina doblada: mis instrucciones.
+  sheet: [
+    "+-------------+    ",
+    "|             |\\   ",
+    "|  #  -----   | \\  ",
+    "|             +--+ ",
+    "|  #  ---------  | ",
+    "|                | ",
+    "|  #  ------     | ",
+    "|                | ",
+    "|  #  --------   | ",
+    "|                | ",
+    "+----------------+ ",
+  ],
+  // Lo pequeño y lo grande, a su tamaño: una etiqueta y un libro de cuentas.
+  sizes: [
+    "        +------+------+",
+    "        | ==== |  01  |",
+    "        +------+------+",
+    "        | ==== |  10  |",
+    "        +------+------+",
+    "        | ==== |  11  |",
+    "        +------+------+",
+    "        | ==== |  10  |",
+    "</>     +------+------+",
+  ],
+  "lock-loose": LOCK,
+  lock: LOCK,
+  "lock-broken": LOCK,
+  "lock-tested": LOCK,
   // Un bucle de seis pasos: el recorrido de cada tarea, que el agente da solo.
   loop: [
     "[ # ]--->[ # ]--->[ # ]",
@@ -71,30 +165,6 @@ export const SYMBOLS: Record<SymbolName, readonly string[]> = {
     "  |                 |  ",
     "  |                 |  ",
     "[ # ]<---[ # ]<---[ # ]",
-  ],
-  // Tres skills que se conectan al agente: cada una, saber que carga cuando hace falta.
-  skills: [
-    "[ # ]   [ * ]   [ @ ]",
-    "  |       |       |  ",
-    "  +-------+-------+  ",
-    "          |          ",
-    "+-------------------+",
-    "|  > _              |",
-    "|  -------------    |",
-    "|  ---------        |",
-    "+-------------------+",
-  ],
-  // Una escalera: cada proyecto deja algo y el siguiente empieza un peldaño más arriba.
-  stairs: [
-    "                    +-----",
-    "                    |     ",
-    "              +-----+     ",
-    "              |           ",
-    "        +-----+           ",
-    "        |                 ",
-    "  +-----+                 ",
-    "  |                       ",
-    "--+                       ",
   ],
   // Un teléfono: la primera aplicación móvil.
   phone: [
@@ -125,17 +195,64 @@ export const SYMBOL_TRACES: Record<SymbolName, SymbolTrace> = {
       ? around(row, col, rows, cols, char)
       : 1e6 + reading(row, col, rows, cols, char),
   ledger: reading,
-  skills: reading,
   tag: across,
+  fallen: reading,
+  // Se levanta del suelo: primero los pies.
+  agent: (row, col, rows) => (rows - row) * 1000 + col,
+  // En blanco primero; después se va llenando.
+  sheet: (row, col, rows, cols, char) =>
+    col > 0 && col < 14 && row > 0 && row < rows - 1 && "#-".includes(char)
+      ? 1e6 + reading(row, col, rows, cols, char)
+      : reading(row, col, rows, cols, char),
+  sizes: across,
+  "lock-loose": reading,
+  lock: reading,
+  // La grieta empieza en el golpe y se extiende; al arreglarlo, se cierra hacia él.
+  "lock-broken": fromBlow,
+  "lock-tested": (row, col) => -fromBlow(row, col),
   loop: around,
-  stairs: climbing,
 };
+
+/** Los símbolos que no se dibujan en su sitio. */
+export const SYMBOL_PLACES: Partial<Record<SymbolName, SymbolPlace>> = {
+  // Todavía no es nada: sus caracteres andan sueltos por el hueco, lejos del texto de debajo.
+  "lock-loose": (row, col, area) => [
+    chance(row, col, 1) * (area.rows - 2) - area.rows / 2 + LOCK.length / 2,
+    chance(row, col, 2) * area.cols - area.cols / 2 + LOCK[0].length / 2,
+  ],
+  // Un golpe por la derecha: lo cercano sale despedido, sin pasar del suelo, y el resto aguanta.
+  "lock-broken": (row, col, area) => {
+    const away = fromBlow(row, col);
+    if (away > BLOW.reach) return [row, col];
+    const push = 2 + (BLOW.reach - away) * (0.5 + chance(row, col, 3));
+    const angle = Math.atan2((row - BLOW.row) * 2, col - BLOW.col + 3) + (chance(row, col, 4) - 0.5) * 0.9;
+    const floor = LOCK.length - 1;
+    const wall = (area.cols + LOCK[0].length) / 2 - 1;
+    return [
+      Math.min(row + (Math.sin(angle) * push) / 2, floor),
+      Math.min(col + Math.cos(angle) * push, wall),
+    ];
+  },
+};
+
+/** Los que flotan mientras se miran, en vez de quedarse quietos. */
+export const FLOATING: ReadonlySet<SymbolName> = new Set(["lock-loose"]);
+
+/** Los que no se dibujan, sino que caen: la gravedad y los golpes deciden dónde acaban. */
+export const FALLING: ReadonlySet<SymbolName> = new Set(["fallen"]);
 
 /**
  * Partes de cada símbolo que se encienden por turnos, en el orden del recorrido:
  * así la figura se mueve sola mientras se lee su escena.
  */
 export const SYMBOL_PARTS: Partial<Record<SymbolName, readonly SymbolPart[]>> = {
+  // Las manos, una y otra: está trabajando.
+  agent: [
+    [6, 1, 3],
+    [6, 19, 3],
+  ],
+  // Regla a regla.
+  sheet: [2, 4, 6, 8].map((row) => [row, 3, 11] as const),
   // Los seis nodos del bucle, en el sentido de las flechas.
   loop: [
     [0, 0, 5],
@@ -145,18 +262,6 @@ export const SYMBOL_PARTS: Partial<Record<SymbolName, readonly SymbolPart[]>> = 
     [4, 9, 5],
     [4, 0, 5],
   ],
-  // Las tres skills, una tras otra.
-  skills: [
-    [0, 0, 5],
-    [0, 8, 5],
-    [0, 16, 5],
-  ],
-  // Los peldaños, de abajo arriba.
-  stairs: [
-    [8, 0, 3],
-    [6, 2, 7],
-    [4, 8, 7],
-    [2, 14, 7],
-    [0, 20, 6],
-  ],
+  // Fila a fila, de arriba abajo: se está probando.
+  "lock-tested": LOCK.map((line, row) => [row, 0, line.length] as const),
 };

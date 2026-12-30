@@ -10,7 +10,7 @@ Soy Luis Rodríguez, desarrollador web. Convierto ideas y procesos manuales en h
 simples, que la gente entiende y usa.
 
 Este es mi portafolio: quién soy, qué he construido y cómo trabajo con IA. El dibujo, el
-movimiento y los textos se hicieron para este sitio.
+movimiento y los textos se hicieron para este sitio. Es el séptimo que hago; esta es la versión 7.3.
 
 [Recórrelo en vivo](https://neobmo.github.io/)
 
@@ -25,7 +25,7 @@ movimiento y los textos se hicieron para este sitio.
 | Service worker | Guarda lo ya descargado para la segunda visita |
 | GitHub Actions y Pages | Compilan y publican cada cambio |
 
-En el navegador no hay ninguna librería ajena: todo el JavaScript de la portada pesa unos 21 KB
+En el navegador no hay ninguna librería ajena: todo el JavaScript de la portada pesa unos 26 KB
 comprimido.
 
 ## La filosofía

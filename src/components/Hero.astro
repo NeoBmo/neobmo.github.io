@@ -8,7 +8,8 @@
   // script principal no llega a montarse, se muestra igualmente.
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
     const root = document.documentElement;
-    root.dataset.stage = "intro";
+    // Quien llega a una sección concreta («Volver», un enlace compartido) va directo a ella.
+    root.dataset.stage = location.hash.length > 1 ? "open" : "intro";
     setTimeout(() => {
       if (!("hero" in root.dataset)) delete root.dataset.stage;
     }, 6000);
