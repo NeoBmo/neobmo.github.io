@@ -24,7 +24,15 @@ export const MAX_RATE = 8;
 /** Qué tan rápido el ritmo alcanza su objetivo, por segundo. */
 export const RATE_RESPONSE = 2.5;
 /** Segundos que tarda una figura en convertirse en otra, se llegue como se llegue. */
-export const FORM_SECONDS = 1.5;
+export const FORM_SECONDS = 1.1;
+/** En vertical, menos: el camino es corto y el dedo tiene prisa. */
+export const FORM_SECONDS_TALL = 0.8;
+/** Cuánto acompaña una figura al texto de su escena al desplazarse (1, igual), y en vertical. */
+export const FIGURE_FOLLOW = 0.55;
+export const FIGURE_FOLLOW_TALL = 0.9;
+/** Parte de la pantalla que ocupa una escena cuando el ruido empieza a abrirle sitio, y cuando acaba. */
+export const CALM_FROM = 0.3;
+export const CALM_TO = 0.85;
 /** Segundos que tarda la pintura en volver a formarse, y en deshacerse al irse. */
 export const GALLERY_SECONDS = 1.4;
 export const GALLERY_EXIT_SECONDS = 0.7;

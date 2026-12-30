@@ -6,11 +6,16 @@ import { clamp, easeInOutCubic, lerp, smoothstep } from "../lib/ascii/math";
 import {
   AMBIENT_FRAME_MS,
   ARRIVAL_DURATION,
+  CALM_FROM,
   CALM_REST_MS,
+  CALM_TO,
   DISSOLVE_DURATION,
   DISSOLVE_START,
+  FIGURE_FOLLOW,
+  FIGURE_FOLLOW_TALL,
   FINALE_HOLD,
   FORM_SECONDS,
+  FORM_SECONDS_TALL,
   GALLERY_ENTER,
   GALLERY_EXIT,
   GALLERY_EXIT_SECONDS,
@@ -145,15 +150,14 @@ export async function mountHero() {
   const scenes = [...document.querySelectorAll<HTMLElement>("[data-symbol]")];
   const symbols = scenes.map((scene) => {
     const name = scene.dataset.symbol as SymbolName;
-    return { art: SYMBOLS[name] ?? [], parts: SYMBOL_PARTS[name], trace: SYMBOL_TRACES[name] };
+    const figure = scene.querySelector<HTMLElement>(".scene__figure");
+    return { scene, figure, art: SYMBOLS[name] ?? [], parts: SYMBOL_PARTS[name], trace: SYMBOL_TRACES[name] };
   });
   // Tras la intro el scroll solo elige la figura; el cambio corre con su propio reloj.
-  const cast = new Cast(ONLY_NOISE, FORM_SECONDS);
+  const cast = new Cast(ONLY_NOISE, portrait.matches ? FORM_SECONDS_TALL : FORM_SECONDS);
   const lastFigure = FIRST_SYMBOL + scenes.length;
   let figure = ONLY_NOISE;
   let drawnMix = 1;
-  // La columna de texto junto a la que se dibuja: es la misma en todas las escenas.
-  const column = document.querySelector<HTMLElement>(".scene[data-symbol] .scene__body");
   // El texto de cada escena: donde está, el ruido de fondo se apaga.
   const texts = [...document.querySelectorAll<HTMLElement>(".scene")];
   const range = document.createRange();
@@ -266,9 +270,16 @@ export async function mountHero() {
     );
     // Los estilos del lienzo la dan en píxeles: es la altura con las barras a la vista.
     const safeHeight = parseFloat(getComputedStyle(canvas).minHeight) || height;
-    const textEdge = column?.getBoundingClientRect().right;
     const key = `${width}x${height}/${safeHeight}@${pixelRatio}/${level}`;
     if (key === laidOut) return;
+
+    const slots = symbols.map(({ scene, figure, ...symbol }) => {
+      // Se mide el hueco entero: el ancho de la figura anterior ya no vale.
+      figure?.style.removeProperty("--figure-width");
+      const box = figure?.getBoundingClientRect() ?? new DOMRect();
+      const top = box.top - scene.getBoundingClientRect().top;
+      return { ...symbol, slot: { left: box.left, top, width: box.width, height: box.height } };
+    });
 
     const run = ++layoutRun;
     let painting: Painting;
@@ -282,7 +293,11 @@ export async function mountHero() {
     if (run !== layoutRun) return;
     laidOut = key;
 
-    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, symbols, isPortrait, textEdge, safeHeight, noise);
+    scene.layout(width, height, pixelRatio, painting, logo, glyphScale, slots, isPortrait, safeHeight, noise);
+    // El hueco se ajusta a su figura: así texto y dibujo quedan centrados como un bloque.
+    symbols.forEach(({ figure }, index) => {
+      figure?.style.setProperty("--figure-width", `${scene.spanOf(FIRST_SYMBOL + index)}px`);
+    });
     vitals.level = LEVELS[level].name;
     // Con otro tamaño de pantalla el texto cambia de sitio: se vuelve a medir.
     place();
@@ -427,8 +442,29 @@ export async function mountHero() {
       ? Math.min(shown + seconds / GALLERY_SECONDS, 1)
       : Math.max(shown - seconds / GALLERY_EXIT_SECONDS, 0);
     if (shown > 0) return;
-    if (cast.aim(figure)) scene.carryOver();
+    const midway = cast.aim(figure);
+    // En vertical la figura que se va ya ha salido con su texto: la nueva nace del ruido.
+    // El cierre, en cambio, siempre se arma con los caracteres de la última figura.
+    const reborn =
+      portrait.matches && cast.mix === 0 && cast.from >= FIRST_SYMBOL && cast.from !== lastFigure && cast.to !== lastFigure;
+    if (reborn) cast.from = ONLY_NOISE;
+    if (midway || reborn) scene.carryOver();
+    travel();
     cast.advance(seconds);
+  };
+
+  /** Las figuras en juego acompañan al texto de su escena al desplazarse. */
+  const travel = () => {
+    const follow = portrait.matches ? FIGURE_FOLLOW_TALL : FIGURE_FOLLOW;
+    for (const each of [cast.from, cast.to]) {
+      const box = scenes[each - FIRST_SYMBOL]?.getBoundingClientRect();
+      if (!box) continue;
+      // Una escena más alta que la pantalla no se lleva su figura mientras se lee.
+      const away = box.top > 0 ? box.top : Math.min(box.bottom - window.innerHeight, 0);
+      // La última espera en su sitio: de ella sale el logo del cierre.
+      const waits = each === lastFigure - 1 && away < 0;
+      scene.lift(each, waits ? 0 : away * follow);
+    }
   };
 
   /** El equipo no llega: baja un nivel. En plena visita espera al reposo, para que el salto no se vea. */
@@ -465,7 +501,7 @@ export async function mountHero() {
       // El texto de detrás se ha retirado: solo cuenta la ventana. Su sitio final, y
       // no el del momento, porque se abre con una transición.
       const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = sheet;
-      zones.set([offsetLeft, offsetTop, offsetLeft + offsetWidth, offsetTop + offsetHeight]);
+      zones.set([offsetLeft, offsetTop, offsetLeft + offsetWidth, offsetTop + offsetHeight, 1]);
       return scene.calm(zones, 1);
     }
     let count = 0;
@@ -474,16 +510,19 @@ export async function mountHero() {
       const box = text.getBoundingClientRect();
       if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
       // El contenido y no la caja: una escena ocupa la pantalla, su texto no.
-      range.selectNodeContents(text);
+      range.selectNodeContents(text.querySelector(".scene__body") ?? text);
       // Su ventana de lectura va al final y no cuenta: al cerrarse aún ocupa sitio.
       const own = text.querySelector(":scope > dialog");
-      if (own) range.setEndBefore(own);
+      if (own && range.intersectsNode(own)) range.setEndBefore(own);
       const { left, top, right, bottom } = range.getBoundingClientRect();
       if (right <= left || bottom <= top) continue;
       zones[count * CALM_STRIDE] = left;
       zones[count * CALM_STRIDE + 1] = top;
       zones[count * CALM_STRIDE + 2] = right;
       zones[count * CALM_STRIDE + 3] = bottom;
+      // El caos solo le abre sitio al texto cuando está llegando.
+      const seen = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
+      zones[count * CALM_STRIDE + 4] = smoothstep(CALM_FROM, CALM_TO, seen / window.innerHeight);
       count++;
     }
     scene.calm(zones, count);

@@ -21,6 +21,7 @@ const total = String(projects.length).padStart(2, "0");
         <article
           class="scene reading"
           data-symbol={data.symbol}
+          data-flip={index % 2 === 1 ? "" : undefined}
           id={`proyecto-${id}`}
           aria-labelledby={`${id}-title`}>
           <div class="scene__body">
@@ -59,6 +60,7 @@ const total = String(projects.length).padStart(2, "0");
               </a>
             </p>
           </div>
+          <div class="scene__figure" aria-hidden="true"></div>
           <Sheet id={`leer-${id}`} title={data.title}>
             <p class="scene__note">
               {data.status} · {data.strength}

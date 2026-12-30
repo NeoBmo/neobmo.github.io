@@ -14,6 +14,8 @@ export function mountScenes() {
     (entries) => {
       for (const entry of entries) {
         entry.target.toggleAttribute("data-present", entry.intersectionRatio >= PRESENT);
+        // La que ya se pasó espera arriba: al volver, su texto llega desde ese lado.
+        entry.target.toggleAttribute("data-passed", entry.boundingClientRect.top < 0);
       }
     },
     { threshold: PRESENT },

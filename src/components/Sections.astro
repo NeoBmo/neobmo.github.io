@@ -19,6 +19,11 @@ const entries = (await getCollection("sections"))
 const sections = await Promise.all(
   entries.map(async (entry) => ({ ...entry, Content: (await render(entry)).Content })),
 );
+// Texto y figura cambian de lado en cada escena, siguiendo a los proyectos.
+const symbolic = [
+  ...(await getCollection("projects")).map(({ id }) => id),
+  ...sections.filter(({ data }) => data.symbol).map(({ id }) => id),
+];
 const year = new Date().getFullYear();
 
 /**
@@ -39,6 +44,7 @@ const photoNoise = staticNoise(13, 26, 0.2);
 
 {
   sections.map(({ id, data, body, Content }) => {
+    const flip = data.symbol && symbolic.indexOf(id) % 2 === 1;
     // Solo las secciones con cuerpo tienen algo más que leer.
     const more = body?.trim() && (
       <a href={href(id)} aria-label={`Continuar leyendo: ${data.title}`} data-sheet={`leer-${id}`}>
@@ -51,6 +57,7 @@ const photoNoise = staticNoise(13, 26, 0.2);
         class:list={["scene", data.finale ? "finale" : "reading"]}
         id={id}
         data-symbol={data.symbol}
+        data-flip={flip ? "" : undefined}
         data-finale={data.finale ? "" : undefined}
         aria-labelledby={`${id}-title`}
       >
@@ -113,6 +120,7 @@ const photoNoise = staticNoise(13, 26, 0.2);
             </footer>
           )}
         </div>
+        {data.symbol && <div class="scene__figure" aria-hidden="true"></div>}
         {more && (
           <Sheet id={`leer-${id}`} title={data.title}>
             {data.portrait && (

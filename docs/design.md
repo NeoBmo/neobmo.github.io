@@ -57,8 +57,10 @@ Todos crecen con la pantalla. La jerarquía sale del tamaño, el peso y el gris,
   `--measure-panel` para un panel, `--measure-reading` para una página de lectura y
   `--measure-sheet` para la ventana.
 
-**En horizontal**, el texto va a la izquierda y la figura a su derecha, junto a la columna y no
-pegada al borde. **En vertical**, la figura va arriba y el texto abajo, a `--scene-lift` del borde.
+**En horizontal**, el texto y la figura forman un solo bloque centrado, y cambian de lado en cada
+escena: los caracteres cruzan la pantalla para armar la siguiente. **En vertical**, la figura va
+arriba y el texto abajo, a `--scene-lift` del borde. El hueco de la figura es `.scene__figure`; el
+lienzo dibuja donde diga la página.
 La frontera es `PORTRAIT_QUERY`. Está repetida en [`global.css`](../src/styles/global.css) porque
 CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
 
@@ -76,7 +78,8 @@ CSS no puede leerla de TypeScript: si cambia, cambia en los dos.
 
 ## Enlaces y botones
 
-- Un enlace se subraya. Un botón va entre corchetes, como `[ cerrar ]`.
+- Cada signo dice qué va a pasar. Lo que actúa aquí mismo va entre corchetes: `[ cerrar ]`,
+  `[ Leer más ]`. Lo que lleva a otro sitio se subraya, y en los proyectos acaba en `→`.
 - La excepción es el botón que activa la inclinación del teléfono: va subrayado y en gris, y
   no se invierte al pulsarlo: es un extra, no una invitación.
 - Al pulsar se invierten negro y blanco, como lo seleccionado en una terminal. Los puntos del
@@ -110,8 +113,11 @@ Las piezas que entran juntas lo hacen por turnos, separadas por `--stagger`, o p
 `--stagger-tight` si son muchas y pequeñas. Se animan `transform` y
 `opacity`, que no obligan al navegador a recolocar nada.
 
-**Lienzo.** El scroll elige la figura, pero no la mueve: cada cambio tiene su reloj y dura lo
-mismo se llegue como se llegue (`FORM_SECONDS`, `GALLERY_SECONDS`). Cada figura se dibuja en el
+El texto llega del lado al que se viaja: de abajo al bajar, de arriba al subir.
+
+**Lienzo.** El scroll elige la figura y la lleva con su texto, pero no marca el ritmo: cada cambio
+tiene su reloj y dura lo mismo se llegue como se llegue (`FORM_SECONDS`, `GALLERY_SECONDS`). Los
+caracteres pasan por detrás del texto, nunca por encima. Cada figura se dibuja en el
 orden en que se trazaría a mano.
 
 **Con el visitante.** El puntero atrae; el clic o el toque aparta. El desorden queda y se

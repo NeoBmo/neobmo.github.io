@@ -120,8 +120,49 @@ html[data-reading] {
 .scene__links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6em 1.6em;
+  gap: 0.6em 1.3em;
   margin: 1.4em 0 0;
+}
+
+/* El enlace dice qué hará: entre corchetes, se abre aquí; con flecha, lleva a otro sitio.
+   Los signos no cuentan como subrayado ni se leen en voz alta: el nombre va en `aria-label`. */
+a[data-sheet] {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+a[data-sheet]::before {
+  content: "[ ";
+  white-space: pre;
+}
+
+a[data-sheet]::after {
+  content: " ]";
+  white-space: pre;
+}
+
+.scene__links:not(.contact) a[href^="http"]::after {
+  display: inline-block;
+  margin-left: 0.3em;
+  content: "→";
+}
+
+/* Al señalarlo se adelanta hacia donde lleva. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .scene__links a::after {
+    transition: transform var(--time-quick) var(--ease-out);
+  }
+
+  .scene__links a[href^="http"]:hover::after {
+    transform: translateX(0.25em);
+  }
+}
+
+@media (hover: hover) {
+  a[data-sheet]:hover {
+    color: var(--color-void);
+    background: var(--color-signal);
+  }
 }
 
 /* Entrada y salida de una escena: su texto entra por partes al llegar y se retira
@@ -137,8 +178,17 @@ html[data-reading] {
 
   [data-reveal] .scene:not([data-present]) :is(.scene__body, .panel) > * {
     opacity: 0;
-    transform: translateY(0.8em);
+    /* Llega del lado al que se viaja, y cada pieza desde algo más lejos que la anterior. */
+    transform: translateY(calc(1.2em + var(--order, 0) * 1em));
     transition-delay: 0s;
+  }
+
+  [data-reveal] .scene[data-passed]:not([data-present]) :is(.scene__body, .panel) > * {
+    transform: translateY(calc(-1.2em - (5 - var(--order, 0)) * 1em));
+  }
+
+  [data-reveal] .scene[data-passed][data-present] :is(.scene__body, .panel) > * {
+    transition-delay: calc((5 - var(--order, 0)) * var(--stagger));
   }
 
   .scene :is(.scene__body, .panel) > :nth-child(2) {
@@ -166,8 +216,48 @@ html[data-reading] {
 /* Mismo valor que PORTRAIT_QUERY en src/lib/painting.ts. */
 @media (max-aspect-ratio: 6/7) {
   .scene[data-symbol] {
+    position: relative;
     justify-content: flex-end;
+    /* En una tableta el texto no llena el ancho: va centrado bajo su figura. */
+    align-items: center;
     padding-bottom: var(--scene-lift);
+  }
+
+  .scene__figure {
+    position: absolute;
+    top: 11svh;
+    left: 15%;
+    width: 70%;
+    height: 26svh;
+  }
+}
+
+/* En horizontal, texto y figura forman un solo bloque centrado, y cambian de lado en cada
+   escena: los caracteres cruzan la pantalla para armar la siguiente. */
+@media not all and (max-aspect-ratio: 6/7) {
+  .scene[data-symbol] {
+    flex-direction: row;
+    gap: var(--space-scene);
+    align-items: center;
+    max-width: none;
+  }
+
+  .scene[data-symbol][data-flip] {
+    flex-direction: row-reverse;
+  }
+
+  /* `hero.ts` ajusta el ancho al de la figura que se dibuja. */
+  .scene__figure {
+    flex: none;
+    width: var(--figure-width, 28vw);
+    height: 40svh;
+  }
+}
+
+/* Sin lienzo animado, o impreso, no hay figura que esperar. */
+@media print, (prefers-reduced-motion: reduce) {
+  .scene__figure {
+    display: none;
   }
 }
 

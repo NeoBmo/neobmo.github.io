@@ -84,18 +84,8 @@ const LOGO_ARC = 0.25;
 const LOGO_SLASH_END = 0.42;
 const LOGO_BAR_END = 0.6;
 
-/**
- * Dónde se forma el símbolo de un proyecto y cuánto puede ocupar, como parte de la
- * pantalla: a la derecha del texto en horizontal y sobre él en vertical.
- */
-const SYMBOL_WIDE = { x: 0.76, y: 0.5, width: 0.28, height: 0.4 };
-const SYMBOL_TALL = { x: 0.5, y: 0.24, width: 0.7, height: 0.26 };
+/** Lo más que se amplía el dibujo de una escena, respecto a la letra normal. */
 const SYMBOL_MAX_SCALE = 2.2;
-/**
- * Lo más que se separa del texto en horizontal, en píxeles: en una pantalla ancha
- * el dibujo se queda junto a su columna en vez de irse con el borde.
- */
-const SYMBOL_MAX_GAP = 112;
 /**
  * Los caracteres se dibujan una vez al doble de tamaño: así los símbolos, que los
  * amplían, siguen nítidos.
@@ -123,8 +113,10 @@ const DEPTH_SCALE = [0.8, 1.25] as const;
  * Opacidad del más lejano y del más cercano, en horizontal y en vertical. En blanco
  * sobre negro, 0,25 da un contraste de 2:1, el mínimo para distinguirlo.
  */
-const DEPTH_ALPHA_WIDE = [0.25, 0.36] as const;
-const DEPTH_ALPHA_TALL = [0.28, 0.4] as const;
+const DEPTH_ALPHA_WIDE = [0.25, 0.62] as const;
+const DEPTH_ALPHA_TALL = [0.28, 0.66] as const;
+/** Solo unos pocos están muy cerca: si brillaran muchos, volverían a verse iguales. */
+const DEPTH_ALPHA_CURVE = 2.4;
 /** Ningún carácter baja de este tamaño de letra, en píxeles. */
 const MIN_SIZE = 10;
 /** Letra más pequeña de la rejilla: en un teléfono, mayor. */
@@ -146,8 +138,8 @@ const SEAM_BAND = 4;
 const SEAM_CLEAR = 0.8;
 /** Distancia, en alturas de celda, a la que el ruido se apaga junto a una zona de calma. */
 const CALM_MARGIN = 3;
-/** Valores por zona en la lista que recibe `calm`: izquierda, arriba, derecha y abajo. */
-export const CALM_STRIDE = 4;
+/** Valores por zona en la lista que recibe `calm`: izquierda, arriba, derecha, abajo y cuánto pesa (0–1). */
+export const CALM_STRIDE = 5;
 
 /**
  * Pulso de los símbolos con partes: cada parte se enciende a pleno blanco durante
@@ -163,6 +155,8 @@ export interface SymbolArt {
   parts?: readonly (readonly [number, number, number])[];
   /** Orden del trazo de cada celda; sin él, como se lee. */
   trace?: (row: number, col: number, rows: number, cols: number, char: string) => number;
+  /** Hueco que le reserva la página, en píxeles y con su escena encajada: va en el centro. */
+  slot: { left: number; top: number; width: number; height: number };
 }
 
 /** Una figura hecha de caracteres: el carácter `order[j]` va a la posición `j`. */
@@ -287,6 +281,10 @@ export class Convergence {
   private nearBox: Formation["box"] = NO_BOX;
   private nearWeight = 0;
   private farBox: Formation["box"] = NO_BOX;
+  /** Cuánto se ha corrido cada figura en vertical, y las dos que están en juego. */
+  private lifts: number[] = [];
+  private nearLift = 0;
+  private farLift = 0;
   private farWeight = 0;
   // Lo que hace el visitante: el imán guarda cuánto se ha apartado cada carácter.
   private readonly magnet = new Magnetism();
@@ -344,8 +342,6 @@ export class Convergence {
     /** Arte ASCII de cada escena que sigue al horizonte, en orden. */
     symbols: readonly SymbolArt[] = [],
     portrait = false,
-    /** Dónde acaba la columna de texto, en píxeles: el dibujo no se aleja de ella. */
-    textEdge = Infinity,
     /** Altura que se ve con las barras del navegador a la vista. */
     safeHeight = height,
     /** Cuántos caracteres de ruido hay, como parte de las celdas de la pantalla. */
@@ -394,7 +390,7 @@ export class Convergence {
 
     this.populate(this.sampleCells());
     this.magnet.reset(this.noise, cellHeight);
-    this.buildFormations(logo, symbols, portrait, pixelRatio, textEdge, density);
+    this.buildFormations(logo, symbols, pixelRatio, density);
     this.renderer.setup({
       width,
       height,
@@ -464,6 +460,17 @@ export class Convergence {
     this.loose = amount;
   }
 
+  /** Lo que ocupa a lo ancho la figura `index`, en píxeles. */
+  spanOf(index: number) {
+    const { box } = this.formations[index];
+    return box[2] > box[0] ? box[2] - box[0] : 0;
+  }
+
+  /** Corre la figura `index` en vertical, en píxeles: así viaja con el texto de su escena. */
+  lift(index: number, pixels: number) {
+    this.lifts[index] = Math.round(pixels * this.pixelRatio) / this.pixelRatio;
+  }
+
   /**
    * Dibuja el viaje de la formación `from` a la `to`; `mix` (0–1) dice por dónde va y
    * puede ir en ambos sentidos.
@@ -473,6 +480,8 @@ export class Convergence {
     const last = formations.length - 1;
     const start = formations[clamp(from, 0, last)];
     const end = formations[clamp(to, 0, last)];
+    const startLift = this.lifts[clamp(from, 0, last)] ?? 0;
+    const endLift = this.lifts[clamp(to, 0, last)] ?? 0;
     let filled = 0;
 
     const flicker = Math.floor(time * 12);
@@ -484,9 +493,11 @@ export class Convergence {
     this.emerging = from === 0 ? mix : -1;
     this.closing = to === last ? (from === last ? 1 : mix) : from === last ? 1 - mix : 0;
     this.nearBox = start.box;
+    this.nearLift = startLift;
     // Una figura suelta tampoco aparta el ruido: su hueco se llena.
     this.nearWeight = (1 - mix) * (1 - this.loose);
     this.farBox = end.box;
+    this.farLift = endLift;
     this.farWeight = mix * (1 - this.loose);
 
     for (let j = 0; j < total; j++) {
@@ -510,7 +521,7 @@ export class Convergence {
         wild = 1 - formed;
         this.ambientAt(n, time);
         x = lerp(this.atX, shape.x[j], formed);
-        y = lerp(this.atY, shape.y[j], formed);
+        y = lerp(this.atY, shape.y[j] + (inStart ? startLift : endLift), formed);
         scale = lerp(this.depthScale(), shape.scale, formed);
         alpha =
           lerp(this.depthAlpha() * this.clearAt(x, y), 1, formed) *
@@ -531,7 +542,7 @@ export class Convergence {
       } else if (inStart && inEnd) {
         const local = drawn(end.turn[j], mix);
         x = lerp(start.x[j], end.x[j], local);
-        y = lerp(start.y[j], end.y[j], local);
+        y = lerp(start.y[j] + startLift, end.y[j] + endLift, local);
         scale = lerp(start.scale, end.scale, local);
         if (local < 0.1) {
           glyph = start.glyph[j];
@@ -540,15 +551,17 @@ export class Convergence {
           glyph = end.glyph[j];
           alpha = this.glow(end, j);
         } else glyph = NOISE_INDEX[(flicker + ((this.noise[n] * 997) | 0)) % NOISE_INDEX.length];
+        // De camino pasa por detrás del texto, no por encima.
+        if (local < 1) alpha *= lerp(this.offText(x, y), 1, smoothstep(0.9, 1, local));
       } else if (inStart) {
         x = start.x[j];
-        y = start.y[j];
+        y = start.y[j] + startLift;
         glyph = start.glyph[j];
         scale = start.scale;
-        alpha = mix > this.fade[n] ? 0 : this.glow(start, j);
+        alpha = mix > this.fade[n] ? 0 : this.glow(start, j) * (mix > 0 ? this.offText(x, y) : 1);
       } else if (inEnd) {
         x = end.x[j];
-        y = end.y[j];
+        y = end.y[j] + endLift;
         glyph = end.glyph[j];
         scale = end.scale;
         alpha = drawn(end.turn[j], mix) < 0.5 ? 0 : this.glow(end, j);
@@ -910,7 +923,7 @@ export class Convergence {
    * igual esté como esté atenuado el lienzo entero.
    */
   private depthAlpha() {
-    return Math.min(1, lerp(this.depthAlphas[0], this.depthAlphas[1], this.near) * this.boost);
+    return lerp(this.depthAlphas[0], this.depthAlphas[1], this.near ** DEPTH_ALPHA_CURVE) * this.boost;
   }
 
   /** Tamaño de ese mismo carácter, según lo cerca que está. */
@@ -931,18 +944,25 @@ export class Convergence {
   private clearAt(x: number, y: number) {
     const margin = this.atlas.cellHeight * CALM_MARGIN;
     let quiet = Math.max(
-      this.nearWeight * inside(this.nearBox, x, y, margin),
-      this.farWeight * inside(this.farBox, x, y, margin),
+      this.nearWeight * inside(this.nearBox, x, y - this.nearLift, margin),
+      this.farWeight * inside(this.farBox, x, y - this.farLift, margin),
     );
     // En el cierre, de la franja hacia abajo queda en negro: el ruido se queda arriba.
     quiet = Math.max(
       quiet,
       this.closing * smoothstep(this.safeHeight * CLOSING_QUIET[0], this.safeHeight * CLOSING_QUIET[1], y),
     );
+    return Math.min(1 - quiet, this.offText(x, y));
+  }
+
+  /** Lo mismo, pero solo por el texto de la página: 0 encima de él. */
+  private offText(x: number, y: number) {
     const { zones } = this;
+    const margin = this.atlas.cellHeight * CALM_MARGIN;
+    let quiet = 0;
     for (let z = 0; z < this.zoneCount * CALM_STRIDE && quiet < 1; z += CALM_STRIDE) {
       const outside = Math.max(zones[z] - x, x - zones[z + 2], zones[z + 1] - y, y - zones[z + 3], 0);
-      quiet = Math.max(quiet, 1 - smoothstep(0, margin, outside));
+      quiet = Math.max(quiet, zones[z + 4] * (1 - smoothstep(0, margin, outside)));
     }
     return 1 - quiet;
   }
@@ -1157,9 +1177,7 @@ export class Convergence {
   private buildFormations(
     logo: HTMLImageElement,
     symbols: readonly SymbolArt[],
-    portrait: boolean,
     pixelRatio: number,
-    textEdge: number,
     density: number,
   ) {
     const { count } = this;
@@ -1213,7 +1231,7 @@ export class Convergence {
     this.formations = [
       this.logoFormation(logo, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
       emptyFormation(),
-      ...symbols.map((symbol) => this.artFormation(symbol, portrait, pixelRatio, textEdge)),
+      ...symbols.map((symbol) => this.artFormation(symbol, pixelRatio)),
       this.logoFormation(logo, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
     ];
 
@@ -1258,13 +1276,10 @@ export class Convergence {
 
   /** Convierte un dibujo de arte ASCII en figura: cada carácter ocupa su celda. */
   private artFormation(
-    { art, parts = [], trace = (row, col) => row * 1000 + col }: SymbolArt,
-    portrait: boolean,
+    { art, slot, parts = [], trace = (row, col) => row * 1000 + col }: SymbolArt,
     pixelRatio: number,
-    textEdge: number,
   ): Formation {
-    const { width, safeHeight: height, count } = this;
-    const box = portrait ? SYMBOL_TALL : SYMBOL_WIDE;
+    const { count } = this;
     const rows = art.length;
     const cols = Math.max(0, ...art.map((line) => line.length));
     if (rows < 1 || cols < 1) return emptyFormation();
@@ -1272,8 +1287,8 @@ export class Convergence {
     // Crece hasta llenar su hueco, pero nunca encoge por debajo de la letra normal.
     const scale = clamp(
       Math.min(
-        (width * box.width) / (cols * this.atlas.cellWidth),
-        (height * box.height) / (rows * this.atlas.cellHeight),
+        slot.width / (cols * this.atlas.cellWidth),
+        slot.height / (rows * this.atlas.cellHeight),
       ),
       1,
       SYMBOL_MAX_SCALE,
@@ -1283,10 +1298,8 @@ export class Convergence {
     // En píxeles enteros de pantalla: a medio píxel, dos caracteres vecinos pintan
     // la misma columna y aparece una raya entre ellos.
     const snap = (value: number) => Math.round(value * pixelRatio) / pixelRatio;
-    const centered = width * box.x - (cols * cellWidth) / 2;
-    // En vertical va encima del texto: ahí la columna no cuenta.
-    const left = snap(portrait ? centered : Math.min(centered, textEdge + SYMBOL_MAX_GAP));
-    const top = snap(height * box.y - (rows * cellHeight) / 2);
+    const left = snap(slot.left + (slot.width - cols * cellWidth) / 2);
+    const top = snap(slot.top + (slot.height - rows * cellHeight) / 2);
 
     const x = new Float32Array(count);
     const y = new Float32Array(count);
