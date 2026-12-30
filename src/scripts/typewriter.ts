@@ -43,7 +43,10 @@ export function mountTypewriter() {
       started = 0;
       // Al irse, la frase se retira como esté; la próxima vez se escribe de nuevo.
       if (reducedMotion.matches) show(strokes.at(-1)?.text ?? "");
-      else if (moment.hasAttribute("data-present")) frame = requestAnimationFrame(tick);
+      else if (moment.hasAttribute("data-present")) {
+        show("");
+        frame = requestAnimationFrame(tick);
+      }
     };
     new MutationObserver(update).observe(moment, { attributeFilter: ["data-present"] });
     reducedMotion.addEventListener("change", update);

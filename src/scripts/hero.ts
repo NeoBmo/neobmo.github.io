@@ -74,6 +74,13 @@ const MAX_CALM = 48;
 /** Con la ventana de lectura más ancha que esto, el lienzo apenas asoma y descansa. */
 const SHEET_FULL = 0.9;
 
+/**
+ * Texto que tiene sitio en la página pero aún no se ve, y no debe abrir hueco: la frase del
+ * entreacto antes de su momento, y el título del recorrido hasta que el entreacto pasa.
+ */
+const UNSEEN =
+  "[data-typed]:not([data-present]), [data-tour] :has(+ * [data-typed]:is([data-present], :not([data-passed])))";
+
 /** Un clic aquí ya tiene su propio efecto: no aparta nada. */
 const INTERACTIVE = "a, button, input, select, textarea, summary, label, dialog";
 
@@ -113,6 +120,8 @@ function* linesOf(text: HTMLElement) {
     const slide = piece.matches("[data-opening]") ? 0 : new DOMMatrix(getComputedStyle(piece).transform).m42;
     const words = document.createTreeWalker(piece, NodeFilter.SHOW_TEXT);
     while (words.nextNode()) {
+      // Lo que aún no se ha escrito no abre hueco: sería un cuadro negro esperando la frase.
+      if (words.currentNode.parentElement?.matches("[data-rest]")) continue;
       line.selectNodeContents(words.currentNode);
       for (const { left, top, right, bottom } of line.getClientRects()) {
         // Los espacios entre etiquetas y el texto solo para lectores de pantalla no ocupan sitio.
@@ -572,6 +581,7 @@ export async function mountHero() {
     }
     let count = 0;
     for (const { text, anchor } of texts) {
+      if (text.matches(UNSEEN)) continue;
       const box = text.getBoundingClientRect();
       if (box.bottom <= 0 || box.top >= window.innerHeight) continue;
       // El caos solo le abre sitio al texto cuando está llegando.
@@ -692,6 +702,13 @@ export async function mountHero() {
   addEventListener("scroll", onScroll, { passive: true });
   addEventListener("resize", onScroll);
   follow();
+
+  // El hueco de una frase que se escribe sola crece con ella.
+  const writing = new MutationObserver(() => calm());
+  for (const written of document.querySelectorAll("[data-written]")) writing.observe(written, { childList: true });
+  for (const typed of document.querySelectorAll("[data-typed]")) {
+    writing.observe(typed, { attributeFilter: ["data-present", "data-passed"] });
+  }
 
   // `sheets.ts` anuncia en la página que hay una ventana de lectura abierta.
   new MutationObserver(() => {
