@@ -84,8 +84,8 @@ const { Content } = await render(section);
 
   .tour__head h2 {
     margin: 0.3em 0 0;
-    font-size: var(--text-base);
-    line-height: 1.4;
+    font-size: var(--text-lg);
+    line-height: 1.2;
   }
 
   .tour__story {
@@ -143,15 +143,15 @@ const { Content } = await render(section);
 
     .tour__beat .scene__figure {
       position: absolute;
-      top: 21lvh;
+      top: 23lvh;
       left: 10%;
       width: 80%;
-      height: 38lvh;
+      height: 36lvh;
     }
 
     .tour__head {
       position: absolute;
-      inset: 9lvh var(--space-gutter) auto;
+      inset: 12lvh var(--space-gutter) auto;
     }
 
     /* Las frases ocupan el mismo sitio: solo se ve la del momento. Empiezan en
@@ -169,12 +169,6 @@ const { Content } = await render(section);
       grid-area: 2 / 1;
       width: 100%;
       margin-bottom: 0;
-      font-size: var(--text-lg);
-      line-height: 1.4;
-    }
-
-    .tour__moment .scene__links {
-      font-size: var(--text-base);
     }
 
     /* El entreacto: todo ha caído al suelo y solo queda la frase, en el centro. */
@@ -199,6 +193,8 @@ const { Content } = await render(section);
       position: absolute;
       grid-area: auto;
       inset: calc(45lvh - 1.4em) 0 auto;
+      font-size: var(--text-lg);
+      line-height: 1.4;
     }
 
     .tour__rest {
@@ -249,25 +245,27 @@ const { Content } = await render(section);
 
   @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 6/7) {
     .tour__stage {
-      --story-top: 55lvh;
+      --story-top: 58lvh;
     }
 
-    /* En una pantalla baja cede altura al texto, que no encoge tanto. */
     .tour__beat:not(.tour__beat--pause) .scene__figure {
-      top: 18lvh;
-      height: min(35lvh, 75lvh - 15.6rem);
-    }
-
-    /* Un teléfono pequeño: la frase más larga tiene que caber entera. Se mide con `lvh` y
-       no con una consulta de altura, que cambiaría la letra al esconderse las barras. */
-    .tour__moment:not(.tour__moment--pause) {
-      font-size: clamp(1.0625rem, 2.9lvh, var(--text-lg));
+      top: 21lvh;
+      height: 35lvh;
     }
   }
 
-  /* En un teléfono la figura es más pequeña, en el centro del mismo hueco. */
+  /* En un teléfono todo sube, para que la barra no tape el final, y la figura es más pequeña. */
   @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 6/7) and (max-width: 37.5rem) {
+    .tour__head {
+      top: 9lvh;
+    }
+
+    .tour__stage {
+      --story-top: 55lvh;
+    }
+
     .tour__beat:not(.tour__beat--pause) .scene__figure {
+      /* En una pantalla baja cede altura al texto, que no encoge tanto. */
       --room: min(35lvh, 75lvh - 15.6rem);
 
       top: calc(18lvh + 0.1 * var(--room));
@@ -283,6 +281,12 @@ const { Content } = await render(section);
       top: 1.5lvh;
     }
 
+    /* Con tan poca altura, un título grande o más aire entre líneas pisarían la figura. */
+    .tour__head h2 {
+      font-size: var(--text-base);
+      line-height: 1.4;
+    }
+
     .tour__stage {
       --story-top: 59lvh;
     }
@@ -294,7 +298,7 @@ const { Content } = await render(section);
 
     .tour__moment {
       max-width: var(--measure-reading);
-      font-size: var(--text-base);
+      line-height: 1.4;
     }
 
     .tour__moment .scene__links {
