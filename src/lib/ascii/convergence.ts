@@ -87,7 +87,8 @@ const LOGO_BAR_END = 0.6;
 /** El círculo: su centro y sus dos radios, como fracción del cuadro del logo (`logo.svg`). */
 const LOGO_RING = { x: 376.9 / 500, y: 185.8 / 500, outer: 41 / 500, inner: 24.5 / 500 };
 
-/** Lo más que se amplía el dibujo de una escena, respecto a la letra normal. */
+/** Lo menos y lo más que mide la letra del dibujo de una escena, respecto a la normal. */
+const SYMBOL_MIN_SCALE = 0.8;
 const SYMBOL_MAX_SCALE = 2.2;
 /**
  * Los caracteres se dibujan una vez al doble de tamaño: así los símbolos, que los
@@ -120,7 +121,7 @@ const DEPTH_ALPHA_WIDE = [0.25, 0.62] as const;
 const DEPTH_ALPHA_TALL = [0.28, 0.66] as const;
 /** Solo unos pocos están muy cerca: si brillaran muchos, volverían a verse iguales. */
 const DEPTH_ALPHA_CURVE = 2.4;
-/** Ningún carácter baja de este tamaño de letra, en píxeles. */
+/** Ningún carácter del fondo baja de este tamaño de letra, en píxeles. */
 const MIN_SIZE = 10;
 /** Letra más pequeña de la rejilla: en un teléfono, mayor. */
 const FONT_MIN_WIDE = 10.5;
@@ -247,7 +248,7 @@ export class Convergence {
   private atlas!: GlyphAtlas;
   private width = 0;
   private height = 0;
-  /** La parte de arriba que siempre se ve: ahí se compone. El resto lo llena el ruido. */
+  /** Lo que se ve con las barras del navegador: ahí se centran la pintura y el logo de la intro. */
   private safeHeight = 0;
   private gridX = 0;
   private gridY = 0;
@@ -1080,7 +1081,7 @@ export class Convergence {
     // En el cierre, de la franja hacia abajo queda en negro: el ruido se queda arriba.
     quiet = Math.max(
       quiet,
-      this.closing * smoothstep(this.safeHeight * CLOSING_QUIET[0], this.safeHeight * CLOSING_QUIET[1], y),
+      this.closing * smoothstep(this.height * CLOSING_QUIET[0], this.height * CLOSING_QUIET[1], y),
     );
     return Math.min(1 - quiet, this.offText(x, y));
   }
@@ -1371,12 +1372,12 @@ export class Convergence {
     this.heapInPlay = false;
 
     this.formations = [
-      this.logoFormation(logo, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
+      this.logoFormation(logo, this.safeHeight, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
       emptyFormation(),
       ...symbols.map((symbol) =>
         symbol.falling ? this.heapFormation() : this.artFormation(symbol, pixelRatio),
       ),
-      this.logoFormation(logo, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
+      this.logoFormation(logo, this.height, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
     ];
 
     const [logoShape] = this.formations;
@@ -1390,17 +1391,18 @@ export class Convergence {
   }
 
   /**
-   * El logo en un cuadro de hasta `wide` × `tall` de la pantalla, a la altura `top`.
+   * El logo en un cuadro de hasta `wide` × `tall` de una pantalla que mide `height`, a la altura `top`.
    * Con `bottom`, se coloca de modo que su dibujo acabe a esa altura.
    */
   private logoFormation(
     logo: HTMLImageElement,
+    height: number,
     wide: number,
     tall: number,
     top: number,
     bottom?: number,
   ): Formation {
-    const { width, safeHeight: height } = this;
+    const { width } = this;
     const { cellWidth, cellHeight } = this.atlas;
     const size = Math.min(width * wide, height * tall);
     const cols = Math.round(size / cellWidth);
@@ -1408,7 +1410,7 @@ export class Convergence {
     // Sin logo cargado o sin espacio, la pintura se disuelve igual y llega la consola.
     if (!logo.naturalWidth || cols < 1 || rows < 1) return emptyFormation();
 
-    const shape = this.maskFormation(cols, rows, 1, top, (context) => {
+    const shape = this.maskFormation(cols, rows, 1, height, top, (context) => {
       context.drawImage(logo, 0, 0, cols, rows);
       // Con pocas celdas, el círculo de la imagen sale torcido o abierto: se traza aparte.
       const left = Math.floor(LOGO_BAR_END * cols);
@@ -1432,13 +1434,13 @@ export class Convergence {
     const cols = Math.max(0, ...art.map((line) => line.length));
     if (rows < 1 || cols < 1) return emptyFormation();
 
-    // Crece hasta llenar su hueco, pero nunca encoge por debajo de la letra normal.
+    // Crece o encoge hasta llenar su hueco, sin que sus caracteres dejen de leerse.
     const scale = clamp(
       Math.min(
         slot.width / (cols * this.atlas.cellWidth),
         slot.height / (rows * this.atlas.cellHeight),
       ),
-      1,
+      SYMBOL_MIN_SCALE,
       SYMBOL_MAX_SCALE,
     );
     const cellWidth = this.atlas.cellWidth * scale;
@@ -1497,10 +1499,11 @@ export class Convergence {
     cols: number,
     rows: number,
     scale: number,
+    height: number,
     topRatio: number,
     draw: (context: CanvasRenderingContext2D) => void,
   ): Formation {
-    const { width, safeHeight: height, count } = this;
+    const { width, count } = this;
     const cellWidth = this.atlas.cellWidth * scale;
     const cellHeight = this.atlas.cellHeight * scale;
     const layer = document.createElement("canvas");

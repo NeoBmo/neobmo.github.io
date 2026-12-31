@@ -10,7 +10,7 @@ export const SYMBOL_NAMES = [
   "fallen",
   "agent",
   "sheet",
-  "sizes",
+  "checks",
   "lock-loose",
   "lock",
   "lock-broken",
@@ -142,17 +142,17 @@ export const SYMBOLS: Record<SymbolName, readonly string[]> = {
     "|                | ",
     "+----------------+ ",
   ],
-  // Lo pequeño y lo grande, a su tamaño: una etiqueta y un libro de cuentas.
-  sizes: [
-    "        +------+------+",
-    "        | ==== |  01  |",
-    "        +------+------+",
-    "        | ==== |  10  |",
-    "        +------+------+",
-    "        | ==== |  11  |",
-    "        +------+------+",
-    "        | ==== |  10  |",
-    "</>     +------+------+",
+  // Una lista de comprobaciones: lo que se revisa antes de dar algo por bueno.
+  checks: [
+    "+------+------+",
+    "| ==== |  01  |",
+    "+------+------+",
+    "| ==== |  10  |",
+    "+------+------+",
+    "| ==== |  11  |",
+    "+------+------+",
+    "| ==== |  10  |",
+    "+------+------+",
   ],
   "lock-loose": LOCK,
   lock: LOCK,
@@ -204,7 +204,7 @@ export const SYMBOL_TRACES: Record<SymbolName, SymbolTrace> = {
     col > 0 && col < 14 && row > 0 && row < rows - 1 && "#-".includes(char)
       ? 1e6 + reading(row, col, rows, cols, char)
       : reading(row, col, rows, cols, char),
-  sizes: across,
+  checks: across,
   "lock-loose": reading,
   lock: reading,
   // La grieta empieza en el golpe y se extiende; al arreglarlo, se cierra hacia él.

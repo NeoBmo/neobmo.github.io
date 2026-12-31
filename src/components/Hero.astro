@@ -32,7 +32,7 @@
   }
 
   :global(html[data-stage]) .hero {
-    height: 100svh;
+    height: 100lvh;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -44,7 +44,8 @@
   /* El pie de la obra, como en una sala: solo cuando la pintura se puede mirar. */
   .hero__credit {
     position: absolute;
-    bottom: var(--space-gutter);
+    /* Por encima de las barras del navegador: a esta parada se llega subiendo, con ellas. */
+    bottom: calc(var(--bars) + var(--space-gutter));
     left: 50%;
     margin: 0;
     padding: 0.2em 0.6em;
@@ -71,6 +72,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .hero__credit {
+      bottom: var(--space-gutter);
       visibility: visible;
     }
   }
