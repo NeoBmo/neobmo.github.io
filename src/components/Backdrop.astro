@@ -8,10 +8,11 @@
     left: 0;
     z-index: -1;
     width: 100%;
-    /* La altura con las barras del móvil escondidas: al esconderse no queda una franja
-       vacía. Y no `dvh`: aparecer o irse no debe redibujar la obra. */
+    /* La pantalla entera, como las escenas. Y no `dvh`: que las barras del móvil aparezcan
+       o se vayan no debe redibujar la obra ni moverla. */
     height: 100lvh;
-    /* La altura con las barras a la vista: el lienzo la lee de aquí para componer. */
+    /* La altura con las barras a la vista: el lienzo la lee de aquí para centrar la
+       intro, que siempre se ve con ellas. */
     min-height: 100svh;
     pointer-events: none;
     opacity: 0;

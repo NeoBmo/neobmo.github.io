@@ -316,6 +316,11 @@ export async function mountHero() {
     return { scene: "figures", from: cast.from, to: cast.to, mix: cast.mix };
   };
 
+  /** La pantalla entera, como miden las escenas: no cambia con las barras del navegador. */
+  const screenHeight = () => canvas.offsetHeight || window.innerHeight;
+  /** Lo que se ve con las barras. Los estilos del lienzo lo dan en píxeles. */
+  const visibleHeight = () => parseFloat(getComputedStyle(canvas).minHeight) || screenHeight();
+
   const layout = async () => {
     const { width, height } = canvas.getBoundingClientRect();
     // Una pestaña sin tamaño todavía (oculta, en segundo plano) espera al ResizeObserver.
@@ -329,8 +334,7 @@ export async function mountHero() {
       isPortrait ? PORTRAIT_MAX_PIXEL_RATIO : MAX_PIXEL_RATIO,
       maxPixelRatio,
     );
-    // Los estilos del lienzo la dan en píxeles: es la altura con las barras a la vista.
-    const safeHeight = parseFloat(getComputedStyle(canvas).minHeight) || height;
+    const safeHeight = visibleHeight();
     const key = `${width}x${height}/${safeHeight}@${pixelRatio}/${level}`;
     if (key === laidOut) return;
 
@@ -524,7 +528,7 @@ export async function mountHero() {
       const box = holders[each - FIRST_SYMBOL]?.getBoundingClientRect();
       if (!box) continue;
       // Una escena más alta que la pantalla no se lleva su figura mientras se lee.
-      const away = box.top > 0 ? box.top : Math.min(box.bottom - window.innerHeight, 0);
+      const away = box.top > 0 ? box.top : Math.min(box.bottom - screenHeight(), 0);
       // La última espera en su sitio: de ella sale el logo del cierre.
       const waits = each === lastFigure - 1 && away < 0;
       scene.lift(each, waits ? 0 : away * follow);
@@ -590,9 +594,10 @@ export async function mountHero() {
 
   /** Qué figura toca: la de la escena más cercana al centro, o solo ruido antes de la primera. */
   const figureAt = () => {
-    const middle = window.innerHeight / 2;
+    const screen = screenHeight();
+    const middle = screen / 2;
     // La primera se forma cuando está a media pantalla del centro.
-    let span = window.innerHeight;
+    let span = screen;
     let above: number | undefined;
     let found = ONLY_NOISE;
     for (let index = 0; index < scenes.length; index++) {
@@ -637,7 +642,7 @@ export async function mountHero() {
     const box = terminal.getBoundingClientRect();
     const applied = new DOMMatrix(getComputedStyle(opening).transform).m42;
     const middle = box.top - applied + box.height / 2;
-    introShift = Math.round(window.innerHeight / 2 - middle);
+    introShift = Math.round(visibleHeight() / 2 - middle);
     opening.style.setProperty("--intro-shift", `${introShift}px`);
   }
 
@@ -673,7 +678,7 @@ export async function mountHero() {
       : gallery === 1 || (turned && gallery >= GALLERY_ENTER);
     if (paint !== painted) farthest = gallery;
     painted = paint;
-    const screen = window.innerHeight;
+    const screen = screenHeight();
     const entered = ending && screen > 0 ? 1 - ending.getBoundingClientRect().top / screen : 0;
     figure = entered >= 0.5 ? lastFigure : figureAt();
     // Sin movimiento no hay rebobinado: el texto anterior se queda como está.

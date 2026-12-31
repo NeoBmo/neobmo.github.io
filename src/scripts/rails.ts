@@ -50,6 +50,12 @@ export function mountRails() {
       })
       .sort((a, b) => a.top - b.top);
 
+  // Las escenas miden la pantalla entera, y el lienzo también: con las barras del navegador
+  // a la vista, `innerHeight` es menor y todas parecerían demasiado altas.
+  const backdrop = document.querySelector<HTMLElement>("[data-backdrop]");
+  const screenHeight = () => Math.max(backdrop?.offsetHeight ?? 0, innerHeight);
+  const tall = (stop: Stop) => stop.bottom !== undefined && stop.bottom - stop.top > screenHeight() + SLACK;
+
   /** A dónde lleva un paso, o `undefined` si el scroll debe seguir siendo el normal. */
   const destination = (direction: 1 | -1) => {
     const list = stops();
@@ -59,7 +65,7 @@ export function mountRails() {
 
     if (direction > 0) {
       // Una escena más alta que la pantalla se lee entera antes de seguir.
-      if (current?.bottom && current.bottom > here + innerHeight + SLACK) return undefined;
+      if (current?.bottom && tall(current) && current.bottom > here + innerHeight + SLACK) return undefined;
       return list.find((stop) => stop.top > here + SLACK)?.top;
     }
 
@@ -72,8 +78,6 @@ export function mountRails() {
     // A una escena alta se entra por su final, no por su principio.
     return previous.bottom && tall(previous) ? previous.bottom - innerHeight : previous.top;
   };
-
-  const tall = (stop: Stop) => stop.bottom !== undefined && stop.bottom - stop.top > innerHeight + SLACK;
 
   /**
    * Con una ventana de lectura abierta, la rueda y las teclas son suyas; y durante

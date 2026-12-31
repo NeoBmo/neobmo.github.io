@@ -214,11 +214,8 @@ const photoNoise = staticNoise(13, 26, 0.2);
     position: relative;
     justify-content: flex-start;
     align-items: center;
-    /* La última escena no tiene otra debajo que la empuje: si no crece al esconderse
-       las barras del móvil, no llega arriba y el título se separa del logo. */
-    min-height: 100dvh;
     /* Medio título por encima del centro: su línea mide 1,2 veces la letra. */
-    padding: calc(50svh - 0.6 * var(--text-lg)) var(--space-gutter) var(--space-gutter);
+    padding: calc(50lvh - 0.6 * var(--text-lg)) var(--space-gutter) calc(var(--bars) + var(--space-gutter));
     text-align: center;
   }
 
@@ -227,10 +224,10 @@ const photoNoise = staticNoise(13, 26, 0.2);
      ocupa del 24 % al 76 % de su alto. */
   .finale__mark {
     position: absolute;
-    top: calc(40svh - 0.76 * 30svh);
+    top: calc(40lvh - 0.76 * 30lvh);
     left: 50%;
     width: auto;
-    height: 30svh;
+    height: 30lvh;
     visibility: hidden;
     transform: translateX(-50%);
   }

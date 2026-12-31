@@ -73,7 +73,7 @@ const { Content } = await render(section);
   /* También es una parada cuando se lee como lista: si no, el encaje se la saltaría. */
   .tour {
     position: relative;
-    min-height: 100svh;
+    min-height: 100lvh;
     padding: var(--space-gutter);
     scroll-snap-align: start;
   }
@@ -121,49 +121,52 @@ const { Content } = await render(section);
     }
 
     .tour__stage {
-      --story-top: 62svh;
+      --story-top: 62lvh;
 
       position: sticky;
       top: 0;
       z-index: 1;
-      height: 100svh;
+      height: 100lvh;
       padding-inline: var(--space-gutter);
     }
 
     /* El escenario no ocupa sitio en la página: el recorrido lo dan los momentos. */
     .tour__stage + .tour__beat {
-      margin-top: -100svh;
+      margin-top: -100lvh;
     }
 
     .tour__beat {
       position: relative;
       display: block;
-      height: 100svh;
+      height: 100lvh;
     }
 
     .tour__beat .scene__figure {
       position: absolute;
-      top: 21svh;
+      top: 21lvh;
       left: 10%;
       width: 80%;
-      height: 38svh;
+      height: 38lvh;
     }
 
     .tour__head {
       position: absolute;
-      inset: 9svh var(--space-gutter) auto;
+      inset: 9lvh var(--space-gutter) auto;
     }
 
-    /* Las frases ocupan el mismo sitio: solo se ve la del momento. */
+    /* Las frases ocupan el mismo sitio: solo se ve la del momento. Empiezan en
+       `--story-top`, y suben lo justo si la más larga quedaría bajo las barras. */
     .tour__story {
       position: absolute;
-      inset: var(--story-top) var(--space-gutter) auto;
+      inset: 0 var(--space-gutter) calc(var(--bars) + 0.5rem);
       display: grid;
+      grid-template-rows: minmax(0, var(--story-top)) auto;
+      align-content: start;
       margin: 0;
     }
 
     .tour__moment {
-      grid-area: 1 / 1;
+      grid-area: 2 / 1;
       width: 100%;
       margin-bottom: 0;
       font-size: var(--text-lg);
@@ -178,7 +181,7 @@ const { Content } = await render(section);
     .tour__beat--pause .scene__figure {
       inset: 0;
       width: 100%;
-      height: 100svh;
+      height: 100lvh;
     }
 
     .tour__head {
@@ -193,7 +196,9 @@ const { Content } = await render(section);
     }
 
     .tour__moment--pause {
-      margin-top: calc(45svh - var(--story-top) - 1.4em);
+      position: absolute;
+      grid-area: auto;
+      inset: calc(45lvh - 1.4em) 0 auto;
     }
 
     .tour__rest {
@@ -244,34 +249,35 @@ const { Content } = await render(section);
 
   @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 6/7) {
     .tour__stage {
-      --story-top: 58svh;
+      --story-top: 55lvh;
     }
 
+    /* En una pantalla baja cede altura al texto, que no encoge tanto. */
     .tour__beat:not(.tour__beat--pause) .scene__figure {
-      height: 35svh;
+      top: 18lvh;
+      height: min(35lvh, 75lvh - 15.6rem);
     }
-  }
 
-  /* Un teléfono pequeño: la frase más larga tiene que caber entera. */
-  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-width: 24rem) and (max-height: 42rem) {
+    /* Un teléfono pequeño: la frase más larga tiene que caber entera. Se mide con `lvh` y
+       no con una consulta de altura, que cambiaría la letra al esconderse las barras. */
     .tour__moment:not(.tour__moment--pause) {
-      font-size: 1.0625rem;
+      font-size: clamp(1.0625rem, 2.9lvh, var(--text-lg));
     }
   }
 
   /* Un teléfono tumbado: poca altura y mucho ancho. */
   @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-height: 30rem) {
     .tour__head {
-      top: 3svh;
+      top: 1.5lvh;
     }
 
     .tour__stage {
-      --story-top: 59svh;
+      --story-top: 59lvh;
     }
 
     .tour__beat:not(.tour__beat--pause) .scene__figure {
-      top: 20svh;
-      height: 36svh;
+      top: 15lvh;
+      height: 36lvh;
     }
 
     .tour__moment {

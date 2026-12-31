@@ -69,10 +69,19 @@ a {
     scroll-snap-type: y mandatory;
   }
 
+  /* Las paradas ya fijan la vista: si algo aparece en una escena, el navegador no debe
+     correr la página para compensarlo. En `html` no surte efecto. */
+  body:has([data-rails]) {
+    overflow-anchor: none;
+  }
+
   [data-rails] [data-stop],
   [data-rails] .scene {
     scroll-snap-align: start;
     scroll-snap-stop: always;
+    /* Con las barras a la vista la escena no cabe entera, y el encaje la dejaría parada
+       a medias. Descontándolas, siempre se detiene en su principio. */
+    scroll-margin-bottom: calc(-1 * var(--bars));
   }
 }
 
@@ -100,7 +109,7 @@ html[data-reading] {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 100svh;
+  min-height: 100lvh;
 }
 
 /* El texto no llena la columna: a su derecha se forma el símbolo. */
@@ -222,10 +231,10 @@ a[data-sheet]::after {
 
   .scene__figure {
     position: absolute;
-    top: 11svh;
+    top: 11lvh;
     left: 15%;
     width: 70%;
-    height: 26svh;
+    height: 26lvh;
   }
 }
 
@@ -247,7 +256,15 @@ a[data-sheet]::after {
   .scene__figure {
     flex: none;
     width: var(--figure-width, 28vw);
-    height: 40svh;
+    height: 40lvh;
+  }
+}
+
+/* Un teléfono tumbado: el texto casi llena la pantalla, así que se centra en lo que
+   dejan ver las barras. */
+@media (max-height: 30rem) and (min-aspect-ratio: 6/7) {
+  .scene[data-symbol] {
+    padding-block: 0.5rem max(0.5rem, var(--bars));
   }
 }
 

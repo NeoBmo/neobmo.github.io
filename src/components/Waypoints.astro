@@ -39,7 +39,8 @@ const stops = [
      mismos caracteres que el resto, y solo aparece mientras el visitante navega. */
   .waypoints {
     position: fixed;
-    top: 50%;
+    /* La mitad de la pantalla entera: no salta con las barras del navegador. */
+    top: 50lvh;
     right: 0;
     z-index: 1;
     font-size: var(--text-sm);

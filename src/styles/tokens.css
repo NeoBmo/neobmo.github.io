@@ -18,8 +18,12 @@
   --measure-panel: 44ch;
   --measure-reading: 68ch;
   --measure-sheet: 76ch;
-  /* En vertical, lo que el texto de una escena se separa del borde de abajo. */
-  --scene-lift: 12svh;
+  /* Lo que tapan las barras del navegador en un teléfono; en escritorio, nada. Las
+     escenas miden la pantalla entera (`lvh`), que no cambia cuando aparecen o se van. */
+  --bars: calc(100lvh - 100svh);
+  /* En vertical, lo que el texto de una escena se separa del borde de abajo: nunca
+     queda bajo las barras. */
+  --scene-lift: max(12lvh, var(--bars) + var(--space-gutter));
   /* Lo mínimo que mide un control que se toca. */
   --target-min: 1.5rem;
 

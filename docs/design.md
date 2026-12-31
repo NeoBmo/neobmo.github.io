@@ -157,10 +157,11 @@ fijan además el nivel.
 
 ## Barras del navegador en teléfonos
 
-- El lienzo mide `lvh`: al esconderse las barras no queda una franja vacía.
-- Se compone dentro de `svh`: lo importante se ve con las barras puestas.
-- Nunca `dvh` en el lienzo: aparecer o irse una barra redibujaría la obra. Solo lo usa la última
-  escena, que tiene que llegar arriba.
+- El lienzo y las escenas miden `lvh`, la pantalla entera: cuando las barras aparecen o se van,
+  nada cambia de sitio ni de tamaño.
+- La intro es la excepción: siempre se ve con las barras puestas, así que se centra en `svh`.
+- `--bars` es lo que tapan las barras. Lo que se lee o se pulsa termina por encima de ellas.
+- Nada de `dvh` ni de consultas de altura cerca de lo que mide un teléfono: cambian con las barras.
 
 ## Movimiento reducido
 

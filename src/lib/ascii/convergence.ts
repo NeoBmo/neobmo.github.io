@@ -247,7 +247,7 @@ export class Convergence {
   private atlas!: GlyphAtlas;
   private width = 0;
   private height = 0;
-  /** La parte de arriba que siempre se ve: ahí se compone. El resto lo llena el ruido. */
+  /** Lo que se ve con las barras del navegador: ahí se centran la pintura y el logo de la intro. */
   private safeHeight = 0;
   private gridX = 0;
   private gridY = 0;
@@ -1080,7 +1080,7 @@ export class Convergence {
     // En el cierre, de la franja hacia abajo queda en negro: el ruido se queda arriba.
     quiet = Math.max(
       quiet,
-      this.closing * smoothstep(this.safeHeight * CLOSING_QUIET[0], this.safeHeight * CLOSING_QUIET[1], y),
+      this.closing * smoothstep(this.height * CLOSING_QUIET[0], this.height * CLOSING_QUIET[1], y),
     );
     return Math.min(1 - quiet, this.offText(x, y));
   }
@@ -1371,12 +1371,12 @@ export class Convergence {
     this.heapInPlay = false;
 
     this.formations = [
-      this.logoFormation(logo, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
+      this.logoFormation(logo, this.safeHeight, LOGO_WIDTH, LOGO_HEIGHT, LOGO_TOP),
       emptyFormation(),
       ...symbols.map((symbol) =>
         symbol.falling ? this.heapFormation() : this.artFormation(symbol, pixelRatio),
       ),
-      this.logoFormation(logo, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
+      this.logoFormation(logo, this.height, CLOSING_WIDTH, CLOSING_HEIGHT, LOGO_TOP, CLOSING_BOTTOM),
     ];
 
     const [logoShape] = this.formations;
@@ -1390,17 +1390,18 @@ export class Convergence {
   }
 
   /**
-   * El logo en un cuadro de hasta `wide` × `tall` de la pantalla, a la altura `top`.
+   * El logo en un cuadro de hasta `wide` × `tall` de una pantalla que mide `height`, a la altura `top`.
    * Con `bottom`, se coloca de modo que su dibujo acabe a esa altura.
    */
   private logoFormation(
     logo: HTMLImageElement,
+    height: number,
     wide: number,
     tall: number,
     top: number,
     bottom?: number,
   ): Formation {
-    const { width, safeHeight: height } = this;
+    const { width } = this;
     const { cellWidth, cellHeight } = this.atlas;
     const size = Math.min(width * wide, height * tall);
     const cols = Math.round(size / cellWidth);
@@ -1408,7 +1409,7 @@ export class Convergence {
     // Sin logo cargado o sin espacio, la pintura se disuelve igual y llega la consola.
     if (!logo.naturalWidth || cols < 1 || rows < 1) return emptyFormation();
 
-    const shape = this.maskFormation(cols, rows, 1, top, (context) => {
+    const shape = this.maskFormation(cols, rows, 1, height, top, (context) => {
       context.drawImage(logo, 0, 0, cols, rows);
       // Con pocas celdas, el círculo de la imagen sale torcido o abierto: se traza aparte.
       const left = Math.floor(LOGO_BAR_END * cols);
@@ -1497,10 +1498,11 @@ export class Convergence {
     cols: number,
     rows: number,
     scale: number,
+    height: number,
     topRatio: number,
     draw: (context: CanvasRenderingContext2D) => void,
   ): Formation {
-    const { width, safeHeight: height, count } = this;
+    const { width, count } = this;
     const cellWidth = this.atlas.cellWidth * scale;
     const cellHeight = this.atlas.cellHeight * scale;
     const layer = document.createElement("canvas");
