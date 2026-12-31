@@ -160,6 +160,8 @@ fijan además el nivel.
 - El lienzo y las escenas miden `lvh`, la pantalla entera: cuando las barras aparecen o se van,
   nada cambia de sitio ni de tamaño.
 - La intro es la excepción: siempre se ve con las barras puestas, así que se centra en `svh`.
+- Los caracteres caídos del entreacto también: se apoyan en el borde que se ve y bajan con él. Con
+  el suelo fijo, la barra los taparía.
 - `--bars` es lo que tapan las barras. Lo que se lee o se pulsa termina por encima de ellas.
 - Nada de `dvh` ni de consultas de altura cerca de lo que mide un teléfono: cambian con las barras.
 

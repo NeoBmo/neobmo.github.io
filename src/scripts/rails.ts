@@ -65,7 +65,7 @@ export function mountRails() {
 
     if (direction > 0) {
       // Una escena más alta que la pantalla se lee entera antes de seguir.
-      if (current?.bottom && tall(current) && current.bottom > here + innerHeight + SLACK) return undefined;
+      if (current?.bottom && tall(current) && current.bottom > here + screenHeight() + SLACK) return undefined;
       return list.find((stop) => stop.top > here + SLACK)?.top;
     }
 
@@ -76,7 +76,7 @@ export function mountRails() {
     for (const stop of list) if (stop.top < here - SLACK) previous = stop;
     if (!previous) return undefined;
     // A una escena alta se entra por su final, no por su principio.
-    return previous.bottom && tall(previous) ? previous.bottom - innerHeight : previous.top;
+    return previous.bottom && tall(previous) ? previous.bottom - screenHeight() : previous.top;
   };
 
   /**

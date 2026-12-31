@@ -302,6 +302,7 @@ export async function mountHero() {
     if (reducedMotion.matches) return scene.render({ scene: "painting", dissolve: 0 }, elapsed, true);
     scene.disturb(pointerX, pointerY, force, sway, seconds);
     scene.drift(window.scrollY);
+    // Lo caído se apoya en el borde que se ve: con el suelo en `lvh`, la barra lo taparía.
     scene.ground(window.innerHeight);
     scene.loosen(loose);
     scene.lean(leanX, leanY);
