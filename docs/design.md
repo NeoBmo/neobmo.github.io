@@ -43,7 +43,7 @@ Una sola familia, `--font-mono`: es la voz de la terminal y la misma con la que 
 | Token | Para qué |
 |---|---|
 | `--text-xl` | El «404» de la página de error, si no hay dibujo |
-| `--text-lg` | El título de una escena o de una ventana, y el saludo |
+| `--text-lg` | El título de una escena o de una ventana, el saludo y la frase del entreacto |
 | `--text-base` | El texto que se lee |
 | `--text-sm` | Notas, etiquetas y el marco de la ventana |
 
