@@ -17,7 +17,7 @@ beats:
     lines:
       - Sabe programar. Lo que no sabe es cómo trabajo yo.
       - "Así que se lo escribí: qué comprobar, qué no tocar y cuándo preguntarme."
-  - figure: sizes
+  - figure: checks
     lines:
       - "Un ajuste pequeño: lo compruebo yo mirándolo."
       - "Cambiar toda una funcionalidad: pruebas rigurosas y una segunda revisión antes de darlo por bueno."

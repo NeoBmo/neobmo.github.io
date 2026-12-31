@@ -238,6 +238,21 @@ a[data-sheet]::after {
   }
 }
 
+/* En un teléfono la figura es más pequeña y va en el centro del hueco que deja el texto: con una
+   altura fija, en los más estrechos pisaba el título. */
+/* Mismo valor que PHONE_QUERY en src/lib/painting.ts. */
+@media (max-aspect-ratio: 6/7) and (max-width: 37.5rem) {
+  .scene[data-symbol] > .scene__figure {
+    position: static;
+    flex: 1 1 0;
+    order: -1;
+    width: 58%;
+    height: auto;
+    max-height: 21lvh;
+    margin-block: auto;
+  }
+}
+
 /* En horizontal, texto y figura forman un solo bloque centrado, y cambian de lado en cada
    escena: los caracteres cruzan la pantalla para armar la siguiente. */
 @media not all and (max-aspect-ratio: 6/7) {

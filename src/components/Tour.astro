@@ -265,6 +265,18 @@ const { Content } = await render(section);
     }
   }
 
+  /* En un teléfono la figura es más pequeña, en el centro del mismo hueco. */
+  @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-aspect-ratio: 6/7) and (max-width: 37.5rem) {
+    .tour__beat:not(.tour__beat--pause) .scene__figure {
+      --room: min(35lvh, 75lvh - 15.6rem);
+
+      top: calc(18lvh + 0.1 * var(--room));
+      left: 18%;
+      width: 64%;
+      height: calc(0.8 * var(--room));
+    }
+  }
+
   /* Un teléfono tumbado: poca altura y mucho ancho. */
   @media screen and (scripting: enabled) and (prefers-reduced-motion: no-preference) and (max-height: 30rem) {
     .tour__head {

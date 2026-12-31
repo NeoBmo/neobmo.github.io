@@ -60,7 +60,9 @@ Todos crecen con la pantalla. La jerarquía sale del tamaño, el peso y el gris,
 **En horizontal**, el texto y la figura forman un solo bloque centrado, y cambian de lado en cada
 escena: los caracteres cruzan la pantalla para armar la siguiente. **En vertical**, la figura va
 arriba y el texto abajo, a `--scene-lift` del borde. El hueco de la figura es `.scene__figure`; el
-lienzo dibuja donde diga la página.
+lienzo dibuja donde diga la página. En un teléfono (`PHONE_QUERY`) la figura es más pequeña y va
+en el centro del hueco que deja el texto: a tamaño completo competía con él, y en los más estrechos
+pisaba el título.
 
 **El recorrido** ([`Tour.astro`](../src/components/Tour.astro)) cuenta el método en actos y no se
 parece a un proyecto a propósito: un proyecto enseña un resultado; el recorrido, cómo se llega a él.
@@ -164,6 +166,8 @@ fijan además el nivel.
   el suelo fijo, la barra los taparía.
 - `--bars` es lo que tapan las barras. Lo que se lee o se pulsa termina por encima de ellas.
 - Nada de `dvh` ni de consultas de altura cerca de lo que mide un teléfono: cambian con las barras.
+- Simular el tamaño de un teléfono no simula sus barras. Cada vista se comprueba con la barra puesta y
+  con la barra escondida, y después en un teléfono real.
 
 ## Movimiento reducido
 

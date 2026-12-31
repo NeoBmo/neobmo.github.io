@@ -87,7 +87,8 @@ const LOGO_BAR_END = 0.6;
 /** El círculo: su centro y sus dos radios, como fracción del cuadro del logo (`logo.svg`). */
 const LOGO_RING = { x: 376.9 / 500, y: 185.8 / 500, outer: 41 / 500, inner: 24.5 / 500 };
 
-/** Lo más que se amplía el dibujo de una escena, respecto a la letra normal. */
+/** Lo menos y lo más que mide la letra del dibujo de una escena, respecto a la normal. */
+const SYMBOL_MIN_SCALE = 0.8;
 const SYMBOL_MAX_SCALE = 2.2;
 /**
  * Los caracteres se dibujan una vez al doble de tamaño: así los símbolos, que los
@@ -120,7 +121,7 @@ const DEPTH_ALPHA_WIDE = [0.25, 0.62] as const;
 const DEPTH_ALPHA_TALL = [0.28, 0.66] as const;
 /** Solo unos pocos están muy cerca: si brillaran muchos, volverían a verse iguales. */
 const DEPTH_ALPHA_CURVE = 2.4;
-/** Ningún carácter baja de este tamaño de letra, en píxeles. */
+/** Ningún carácter del fondo baja de este tamaño de letra, en píxeles. */
 const MIN_SIZE = 10;
 /** Letra más pequeña de la rejilla: en un teléfono, mayor. */
 const FONT_MIN_WIDE = 10.5;
@@ -1433,13 +1434,13 @@ export class Convergence {
     const cols = Math.max(0, ...art.map((line) => line.length));
     if (rows < 1 || cols < 1) return emptyFormation();
 
-    // Crece hasta llenar su hueco, pero nunca encoge por debajo de la letra normal.
+    // Crece o encoge hasta llenar su hueco, sin que sus caracteres dejen de leerse.
     const scale = clamp(
       Math.min(
         slot.width / (cols * this.atlas.cellWidth),
         slot.height / (rows * this.atlas.cellHeight),
       ),
-      1,
+      SYMBOL_MIN_SCALE,
       SYMBOL_MAX_SCALE,
     );
     const cellWidth = this.atlas.cellWidth * scale;
