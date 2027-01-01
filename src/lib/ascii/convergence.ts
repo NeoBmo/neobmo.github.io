@@ -492,6 +492,11 @@ export class Convergence {
     else this.magnet.blast(x, y);
   }
 
+  /** Sacude lo caído con un tirón en m/s, hacia la derecha y hacia abajo. El resto no se entera. */
+  shake(x: number, y: number) {
+    if (this.falling) this.heap.shake(x, y);
+  }
+
   /** Fija dónde está el suelo: el borde de lo que se ve, aunque el lienzo siga por debajo. */
   ground(y: number) {
     this.heap.stand(Math.min(y, this.height));

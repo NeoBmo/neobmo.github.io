@@ -16,6 +16,11 @@ type AskingOrientation = typeof DeviceOrientationEvent & {
   requestPermission?: () => Promise<"granted" | "denied">;
 };
 
+/** El iPhone pide permiso aparte para la agitación; el mismo toque vale para las dos. */
+type AskingMotion = typeof DeviceMotionEvent & {
+  requestPermission?: () => Promise<"granted" | "denied">;
+};
+
 /**
  * Avisa de hacia dónde se inclina el teléfono, de -1 a 1 en cada eje, respecto a la
  * postura en la que se sostiene. Si los datos no llegan solos, `button` pide permiso.
@@ -59,8 +64,12 @@ export function mountTilt(button: HTMLElement | null, onTilt: (x: number, y: num
   if (!Orientation.requestPermission || !button || refused()) return;
   setTimeout(() => (button.hidden = heard), SILENCE_MS);
   button.addEventListener("click", async () => {
+    // Los dos permisos se piden a la vez: tras el primer `await` ya no hay toque que valga.
+    const Motion = typeof DeviceMotionEvent === "undefined" ? undefined : (DeviceMotionEvent as AskingMotion);
+    const shaken = Motion?.requestPermission?.().catch(() => "denied" as const) ?? Promise.resolve("granted" as const);
     const answer = await Orientation.requestPermission!().catch(() => "denied" as const);
     button.hidden = true;
+    if ((await shaken) === "granted") dispatchEvent(new Event("motionchange"));
     if (answer !== "granted") return refuse();
     // Quien escuchaba sin permiso puede no enterarse: se apunta otra vez.
     removeEventListener("deviceorientation", read);
