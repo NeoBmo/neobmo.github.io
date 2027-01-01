@@ -142,7 +142,8 @@ orden en que se trazaría a mano.
 
 **Con el visitante.** El puntero atrae; el clic o el toque aparta. El desorden queda y se
 reconstruye solo. Al mover el ratón, arrastrar el dedo o inclinar el teléfono, las capas se corren
-según su distancia.
+según su distancia. Agitarlo ([`shake.ts`](../src/scripts/shake.ts)) sacude solo los caracteres
+caídos: es la única escena donde hay algo suelto, y fuera de ella el sensor ni se escucha.
 
 ## Niveles
 

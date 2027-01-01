@@ -28,6 +28,12 @@ const HAND_FIRMNESS = 22;
 /** El clic: hasta dónde se nota y la velocidad con la que salen los más cercanos. */
 const BLAST_RADIUS = 14;
 const BLAST_SPEED = 95;
+/**
+ * Agitar: cuánto corre cada uno por cada m/s del tirón. Con la escala de `GRAVITY` serían 15;
+ * más, para que se note sin forzar la muñeca. Y el tope, para que no se pierdan de vista.
+ */
+const SHAKE_GAIN = 25;
+const SHAKE_SPEED = 65;
 
 /** Con menos velocidad que esta durante un momento, el montón se da por quieto. */
 const STILL_SPEED = 1.2;
@@ -166,6 +172,20 @@ export class Heap {
       this.spin[j] += (this.seeds[j] - 0.5) * 4 * SPIN;
       this.wake();
     }
+  }
+
+  /** Agita la caja entera: un tirón en m/s, hacia la derecha y hacia abajo. */
+  shake(x: number, y: number) {
+    for (let j = 0; j < this.size; j++) {
+      if (!this.free(j)) continue;
+      // Unos se sueltan más que otros: si no, el montón se movería como un bloque.
+      const loose = this.unit * (0.6 + this.seeds[j] * 0.8);
+      const shove = SHAKE_GAIN * loose;
+      const top = SHAKE_SPEED * loose;
+      this.speedX[j] = clamp(this.speedX[j] + x * shove, -top, top);
+      this.speedY[j] = clamp(this.speedY[j] + y * shove, -top, top);
+    }
+    this.wake();
   }
 
   /** Deja pasar `seconds`. */

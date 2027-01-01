@@ -50,6 +50,7 @@ import {
   type SymbolName,
 } from "../lib/symbols";
 import type { Vitals } from "./demo";
+import { mountShake } from "./shake";
 import { mountTilt } from "./tilt";
 
 const FONT_FAMILY = '"JetBrains Mono", monospace';
@@ -255,6 +256,7 @@ export async function mountHero() {
   // La mano nunca está quieta del todo: con el teléfono inclinándose se dibuja menos.
   let tilting = false;
   const tiltButton = document.querySelector<HTMLElement>("[data-tilt]");
+  const listenToShakes = mountShake((x, y) => scene.shake(x, y));
   let lastScrollY = 0;
   let drawnStirred = false;
   // Hasta que el lienzo tiene tamaño no hay nada que dibujar.
@@ -419,6 +421,8 @@ export async function mountHero() {
     // En la parada de la pintura no hay texto encima: se ve con todo su brillo.
     const veilTarget = release * (figure === lastFigure ? 0 : 1) * (1 - gallery);
     if (!introRunning) perform(delta);
+    // El sensor solo se escucha mientras hay algo caído que sacudir.
+    listenToShakes(!introRunning && shown === 0 && !sheet && level > 0 && falls.includes(cast.current));
     veil += (veilTarget - veil) * Math.min(delta * STAGE_RESPONSE, 1);
     if (Math.abs(veilTarget - veil) < 0.001) veil = veilTarget;
 
@@ -560,6 +564,7 @@ export async function mountHero() {
   };
 
   const pause = () => {
+    listenToShakes(false);
     cancelAnimationFrame(frame);
     frame = 0;
   };
