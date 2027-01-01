@@ -14,7 +14,7 @@ const LONGEST_GAP = 0.05;
  * lleva dentro, en m/s, hacia la derecha y hacia abajo de la pantalla. Como en una caja, lo de
  * dentro va al revés que la mano. Devuelve cómo empezar y dejar de escuchar.
  *
- * No pide permiso: donde hace falta, es el mismo que el de la inclinación (`tilt.ts`).
+ * El permiso lo pide el botón de la inclinación (`tilt.ts`): al concederlo avisa con `motionchange`.
  */
 export function mountShake(onShake: (x: number, y: number) => void) {
   let listening = false;
@@ -50,6 +50,13 @@ export function mountShake(onShake: (x: number, y: number) => void) {
     }
     if (timeStamp < until) onShake(-right * seconds, up * seconds);
   };
+
+  // Tras conceder el permiso, quien ya escuchaba puede no enterarse: se apunta otra vez.
+  addEventListener("motionchange", () => {
+    if (!listening) return;
+    removeEventListener("devicemotion", read);
+    addEventListener("devicemotion", read);
+  });
 
   return (listen: boolean) => {
     if (listen === listening) return;
